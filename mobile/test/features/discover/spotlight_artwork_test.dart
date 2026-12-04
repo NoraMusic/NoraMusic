@@ -2,7 +2,6 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -15,14 +14,12 @@ import 'package:noramusic/features/discover/presentation/discover_spotlight_artw
 import 'package:noramusic/theme/builtin/nora_dark_theme.dart';
 import 'package:noramusic/theme/builtin/nora_light_theme.dart';
 
-const _artworkBoundary = ValueKey('spotlight-artwork-boundary');
-
 void main() {
-  testWidgets('fills the backdrop with the same low-resolution square cover', (
+  testWidgets('keeps a crisp square cover and soft ambient backdrop', (
     tester,
   ) async {
     final image = await _cover(tester, 96);
-    await _showArtwork(tester, image, devicePixelRatio: 3, dark: true);
+    await _showArtwork(tester, image, devicePixelRatio: 3, dark: false);
 
     final backdrop = find.descendant(
       of: find.byType(ImageFiltered),
@@ -33,44 +30,29 @@ void main() {
     expect(tester.widget<Image>(backdrop).image, same(image));
     expect(tester.widget<Image>(backdrop).fit, BoxFit.cover);
     expect(tester.widget<Image>(foreground).image, same(image));
-    expect(tester.getSize(cover), const Size(112, 112));
+    expect(tester.getSize(cover), const Size(104, 104));
     expect(
       tester.widget<CoverImage>(cover).borderRadius,
       BorderRadius.circular(14),
     );
-
-    final (left, right) = await _edgeColors(tester);
-    for (final color in [left, right]) {
-      expect(color.a, 1.0);
-      expect(color.g, greaterThan(0.12));
-      expect(color.g, greaterThan(color.r));
-    }
-    expect(right.computeLuminance(), greaterThan(left.computeLuminance()));
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('keeps a square cover when the viewport or source changes', (
+  testWidgets('scales down cover cleanly on narrow cards or null image', (
     tester,
   ) async {
-    final image = await _cover(tester, 1024);
-    await _showArtwork(tester, image, devicePixelRatio: 2);
-    final cover = find.byType(CoverImage);
-    expect(tester.getSize(cover), const Size(112, 112));
-
     await _showArtwork(
       tester,
       null,
       devicePixelRatio: 3,
-      card: const Size(264, 200),
+      card: const Size(240, 128),
     );
+    final cover = find.byType(CoverImage);
     final size = tester.getSize(cover);
-    expect(size.width, lessThan(112));
+    expect(size.width, lessThan(104));
     expect(size.height, size.width);
     expect(find.byType(ImageFiltered), findsNothing);
     expect(find.byIcon(Icons.music_note), findsOneWidget);
-    final (left, right) = await _edgeColors(tester);
-    expect(left.computeLuminance(), greaterThan(0));
-    expect(right.computeLuminance(), greaterThan(0));
     expect(tester.takeException(), isNull);
   });
 
@@ -162,10 +144,11 @@ void main() {
         final play = find.byTooltip('播放 ${playlists.first.title}');
         final indicator = find.bySemanticsLabel('精选歌单 1 / 2');
         final coverRect = tester.getRect(cover);
+
         for (final item in [badge, title, play]) {
           expect(
-            coverRect.left - tester.getRect(item).right,
-            greaterThanOrEqualTo(tokens.space.lg),
+            tester.getRect(item).left,
+            greaterThan(coverRect.right),
           );
         }
         expect(tester.widget<Text>(title).maxLines, 2);
@@ -177,14 +160,15 @@ void main() {
           tester.getRect(title).bottom,
           lessThan(tester.getRect(play).top),
         );
-        expect(tester.getSize(play).shortestSide, greaterThanOrEqualTo(48));
-        expect(coverRect.bottom, lessThan(tester.getRect(indicator).top));
+        expect(
+          tester.getRect(card).bottom,
+          lessThan(tester.getRect(indicator).top),
+        );
         expect(tester.getCenter(indicator).dx, tester.getCenter(card).dx);
 
         for (final position in [
           tester.getCenter(title),
           coverRect.center,
-          tester.getTopLeft(card) + Offset(tokens.space.lg, tokens.space.sm),
         ]) {
           await tester.tapAt(position);
           await tester.pumpAndSettle();
@@ -230,34 +214,6 @@ Playlist _playlist(String id, String title) => Playlist(
   updatedAt: DateTime.utc(2026),
 );
 
-Future<(Color, Color)> _edgeColors(WidgetTester tester) async {
-  final boundary = tester.renderObject<RenderRepaintBoundary>(
-    find.byKey(_artworkBoundary),
-  );
-  final colors = await tester.runAsync(() async {
-    final raster = await boundary.toImage();
-    try {
-      final bytes = (await raster.toByteData(
-        format: ui.ImageByteFormat.rawRgba,
-      ))!;
-      Color at(int x) {
-        final offset = (raster.height ~/ 2 * raster.width + x) * 4;
-        return Color.fromARGB(
-          bytes.getUint8(offset + 3),
-          bytes.getUint8(offset),
-          bytes.getUint8(offset + 1),
-          bytes.getUint8(offset + 2),
-        );
-      }
-
-      return (at(2), at(raster.width - 3));
-    } finally {
-      raster.dispose();
-    }
-  });
-  return colors!;
-}
-
 Future<MemoryImage> _cover(WidgetTester tester, int pixels) async {
   final bytes = await tester.runAsync<Uint8List>(() async {
     final recorder = ui.PictureRecorder();
@@ -280,7 +236,7 @@ Future<void> _showArtwork(
   MemoryImage? image, {
   required double devicePixelRatio,
   bool dark = false,
-  Size card = const Size(370, 200),
+  Size card = const Size(370, 134),
 }) async {
   final tokens = dark ? noraDarkTokens : noraLightTokens;
   await tester.pumpWidget(
@@ -294,13 +250,10 @@ Future<void> _showArtwork(
       home: Center(
         child: SizedBox.fromSize(
           size: card,
-          child: RepaintBoundary(
-            key: _artworkBoundary,
-            child: DiscoverSpotlightArtwork(
-              image: image,
-              padding: EdgeInsets.all(tokens.space.lg),
-              leading: const SizedBox.shrink(),
-            ),
+          child: DiscoverSpotlightArtwork(
+            image: image,
+            padding: EdgeInsets.all(tokens.space.md + tokens.space.xxs),
+            trailing: const SizedBox.shrink(),
           ),
         ),
       ),

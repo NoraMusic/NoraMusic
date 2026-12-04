@@ -28,47 +28,17 @@ Future<void> main() {
   return _runApp(logger);
 }
 
-/// 在受保护 Zone 内完成系统 UI、播放服务与音乐库的初始化，再挂载根组件树；
-/// 期间把播放会话、歌词/评论加载器等依赖通过 Provider override 注入。
+/// 界面和系统播放动作共用同一个音频服务与曲库容器。
 Future<void> _runApp(AppLogger logger) async {
   await runZonedGuarded(() async {
     WidgetsFlutterBinding.ensureInitialized();
-    await SystemChrome.setPreferredOrientations(const [
-      DeviceOrientation.portraitUp,
-    ]);
-    try {
-      await LiquidGlassShaders.ensureLoaded();
-    } catch (error) {
-      logger.record('liquid_glass', error);
-    }
-    if (!isIOS) {
-      await initializeNasBackupScheduler();
-    }
-    // 边到边绘制 + 透明系统导航栏，让页面背景延伸到手势条区域，
-    // 避免底部出现与页面背景不一致的系统白条。
-    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    SystemChrome.setSystemUIOverlayStyle(
-      const SystemUiOverlayStyle(
-        systemNavigationBarColor: Color(0x00000000),
-        systemNavigationBarContrastEnforced: false,
-      ),
-    );
-    final NoraAudioHandler audioHandler =
-        await AudioService.init<NoraAudioHandler>(
-          builder: () => NoraAudioHandler(manageIosSession: isIOS),
-          config: const AudioServiceConfig(
-            androidNotificationChannelId: 'top.mynora.noramusic.playback',
-            androidNotificationChannelName: 'NoraMusic 播放',
-            // 保留暂停时的媒体通知，原生服务会独立释放唤醒锁。
-            androidStopForegroundOnPause: false,
-          ),
-        );
-    await audioHandler.configureSession();
-    AppErrorReporting.install(logger);
-    runApp(
-      LibraryBootstrap(
-        logger: logger,
-        builder: (persistence) => ProviderScope(
+    final audioHandler = NoraAudioHandler(manageIosSession: isIOS);
+    final audioReady = _initializeAudio(audioHandler);
+    Future<ProviderContainer>? opening;
+    Future<ProviderContainer> loadLibrary() => opening ??= () async {
+      try {
+        final persistence = await openLibrary(logger);
+        return ProviderContainer(
           overrides: [
             libraryPersistenceProvider.overrideWithValue(persistence),
             audioHandlerProvider.overrideWithValue(audioHandler),
@@ -90,27 +60,90 @@ Future<void> _runApp(AppLogger logger) async {
                   repository.comments(track, sort: sort, scope: scope);
             }),
           ],
-          child: Consumer(
-            builder: (context, ref, _) {
-              // 常驻同步器：同步不应依赖用户是否打开设置页。
-              ref.watch(syncNotifierProvider);
-              ref.watch(audioEffectsProvider);
-              ref.read(sourceManagerProvider);
-              if (!isIOS) {
-                ref.watch(nasBackupScheduleProvider);
-                unawaited(ref.read(agentSpeechServiceProvider).warmUp());
-              }
-              return PlaybackSessionLifecycle(
-                child: NoraMusicApp(
-                  createContainer: () => AppContainer.create(logger: logger),
-                  onStartupError: (error, _) => logger.record('startup', error),
-                  enableDebugConsole: true,
-                ),
-              );
-            },
-          ),
+        );
+      } catch (_) {
+        opening = null;
+        rethrow;
+      }
+    }();
+
+    Future<bool> resumeExternal({Future<bool> Function()? canStart}) async {
+      try {
+        await audioReady;
+        final container = await loadLibrary();
+        return await container
+            .read(playerProvider.notifier)
+            .resumeFromExternal(canStart: canStart);
+      } catch (error) {
+        logger.record('playback.resume', error);
+        return false;
+      }
+    }
+
+    audioHandler.restorePlayback = () => resumeExternal();
+    const requests = MethodChannel('noramusic/playback_requests');
+    requests.setMethodCallHandler((call) async {
+      if (call.method != 'resume') throw MissingPluginException(call.method);
+      final token = call.arguments as int?;
+      return resumeExternal(
+        canStart: token == null
+            ? null
+            : () async =>
+                  await requests.invokeMethod<bool>('canResume', token) ??
+                  false,
+      );
+    });
+    await audioReady;
+    unawaited(
+      requests
+          .invokeMethod<void>('ready')
+          .onError<MissingPluginException>((_, _) {}),
+    );
+
+    try {
+      await LiquidGlassShaders.ensureLoaded();
+    } catch (error) {
+      logger.record('liquid_glass', error);
+    }
+    if (!isIOS) {
+      await initializeNasBackupScheduler();
+    }
+    AppErrorReporting.install(logger);
+    runApp(
+      LibraryBootstrap(
+        load: loadLibrary,
+        child: Consumer(
+          builder: (context, ref, _) {
+            // 常驻同步器：同步不应依赖用户是否打开设置页。
+            ref.watch(syncNotifierProvider);
+            ref.watch(audioEffectsProvider);
+            ref.read(sourceManagerProvider);
+            if (!isIOS) {
+              ref.watch(nasBackupScheduleProvider);
+              unawaited(ref.read(agentSpeechServiceProvider).warmUp());
+            }
+            return PlaybackSessionLifecycle(
+              child: NoraMusicApp(
+                createContainer: () => AppContainer.create(logger: logger),
+                onStartupError: (error, _) => logger.record('startup', error),
+                enableDebugConsole: true,
+              ),
+            );
+          },
         ),
       ),
     );
   }, (error, _) => logger.record('unhandled', error));
+}
+
+Future<void> _initializeAudio(NoraAudioHandler handler) async {
+  await AudioService.init<NoraAudioHandler>(
+    builder: () => handler,
+    config: const AudioServiceConfig(
+      androidNotificationChannelId: 'top.mynora.noramusic.playback',
+      androidNotificationChannelName: 'NoraMusic 播放',
+      androidStopForegroundOnPause: false,
+    ),
+  );
+  await handler.configureSession();
 }

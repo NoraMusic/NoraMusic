@@ -300,21 +300,7 @@ func (s *Server) readRoomSnapshot(ctx context.Context, tx *sql.Tx, room, uid str
 	if err != nil {
 		return nil, err
 	}
-	members := []any{}
-	rows, err = tx.QueryContext(ctx, `SELECT user_id,role FROM room_members WHERE room_id=? AND left_at IS NULL`, room)
-	if err != nil {
-		return nil, err
-	}
-	for rows.Next() {
-		var u, role string
-		if err = rows.Scan(&u, &role); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		members = append(members, map[string]any{"userId": u, "role": role})
-	}
-	err = rows.Err()
-	rows.Close()
+	members, err := readRoomMembers(ctx, tx, room)
 	if err != nil {
 		return nil, err
 	}
@@ -373,23 +359,40 @@ func (s *Server) roomMembersChanged(ctx context.Context, room, user, reason stri
 	if err := s.DB.QueryRowContext(ctx, `SELECT owner_id FROM rooms WHERE id=?`, room).Scan(&owner); err != nil {
 		return nil, err
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT user_id,role FROM room_members WHERE room_id=? AND left_at IS NULL ORDER BY joined_at,user_id`, room)
+	members, err := readRoomMembers(ctx, s.DB, room)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"members": members, "ownerId": owner, "userId": user, "reason": reason}, nil
+}
+
+// readRoomMembers 读取成员及其已同步的昵称，供快照和成员变更事件共用。
+func readRoomMembers(ctx context.Context, db interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, room string) ([]any, error) {
+	rows, err := db.QueryContext(ctx, `SELECT m.user_id,m.role,u.nickname
+		FROM room_members m JOIN users u ON u.id=m.user_id
+		WHERE m.room_id=? AND m.left_at IS NULL ORDER BY m.joined_at,m.user_id`, room)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	members := []any{}
 	for rows.Next() {
-		var id, role string
-		if err := rows.Scan(&id, &role); err != nil {
+		var id, role, nickname string
+		if err := rows.Scan(&id, &role, &nickname); err != nil {
 			return nil, err
 		}
-		members = append(members, map[string]any{"userId": id, "role": role})
+		member := map[string]any{"userId": id, "role": role}
+		if nickname != "" {
+			member["nickname"] = nickname
+		}
+		members = append(members, member)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return map[string]any{"members": members, "ownerId": owner, "userId": user, "reason": reason}, nil
+	return members, nil
 }
 
 // broadcastRoomMembersChanged 向房间内所有连接广播 room.members.changed
@@ -1207,24 +1210,10 @@ func (s *Server) applyRoomMessage(ctx context.Context, uid, sessionID string, ms
 			if _, err = tx.ExecContext(ctx, `UPDATE rooms SET owner_id=? WHERE id=?`, in.TargetUserID, msg.RoomID); err != nil {
 				return err
 			}
-			members := []any{}
-			rows, queryErr := tx.QueryContext(ctx, `SELECT user_id,role FROM room_members WHERE room_id=? AND left_at IS NULL ORDER BY joined_at,user_id`, msg.RoomID)
+			members, queryErr := readRoomMembers(ctx, tx, msg.RoomID)
 			if queryErr != nil {
 				return queryErr
 			}
-			for rows.Next() {
-				var memberID, memberRole string
-				if err = rows.Scan(&memberID, &memberRole); err != nil {
-					rows.Close()
-					return err
-				}
-				members = append(members, map[string]any{"userId": memberID, "role": memberRole})
-			}
-			if err = rows.Err(); err != nil {
-				rows.Close()
-				return err
-			}
-			rows.Close()
 			payload = map[string]any{"ownerId": in.TargetUserID, "members": members, "userId": in.TargetUserID, "reason": "owner_changed"}
 		// 房间内聊天：guest 不可发言；限总量 1000 条、每人每分钟 30 条，
 		// messageId 复用幂等号校验保证消息不重发。
@@ -1292,24 +1281,10 @@ func (s *Server) applyRoomMessage(ctx context.Context, uid, sessionID string, ms
 			if err = tx.QueryRowContext(ctx, `SELECT owner_id FROM rooms WHERE id=?`, msg.RoomID).Scan(&ownerID); err != nil {
 				return err
 			}
-			members := []any{}
-			rows, queryErr := tx.QueryContext(ctx, `SELECT user_id,role FROM room_members WHERE room_id=? AND left_at IS NULL ORDER BY joined_at,user_id`, msg.RoomID)
+			members, queryErr := readRoomMembers(ctx, tx, msg.RoomID)
 			if queryErr != nil {
 				return queryErr
 			}
-			for rows.Next() {
-				var memberID, memberRole string
-				if err = rows.Scan(&memberID, &memberRole); err != nil {
-					rows.Close()
-					return err
-				}
-				members = append(members, map[string]any{"userId": memberID, "role": memberRole})
-			}
-			if err = rows.Err(); err != nil {
-				rows.Close()
-				return err
-			}
-			rows.Close()
 			payload = map[string]any{"status": "active", "userId": uid, "ownerId": ownerID, "members": members, "reason": "leave"}
 		// 未识别的操作类型一律拒绝，避免协议被随意扩展。
 		default:

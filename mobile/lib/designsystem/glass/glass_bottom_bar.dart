@@ -20,8 +20,8 @@ double noraFloatingCapsuleWidth(BuildContext context) {
 Color noraFloatingCapsuleTint(NoraThemeTokens tokens) =>
     tokens.brightness == Brightness.dark
     ? Color.lerp(tokens.colors.canvasElevated, Colors.white, 0.14)!
-          .withValues(alpha: 0.34)
-    : Colors.white.withValues(alpha: 0.22);
+          .withValues(alpha: 0.48)
+    : Colors.white.withValues(alpha: 0.56);
 
 /// 构建底部液态玻璃导航胶囊，按渲染能力与减弱动态效果设置启用折射滑块。
 LiquidGlassTabBar buildNoraLiquidTabBar(
@@ -105,11 +105,11 @@ LiquidGlassTabBar buildNoraLiquidTabBar(
               color: effectsEnabled
                   ? noraFloatingCapsuleTint(tokens)
                   : tokens.colors.canvasElevated.withValues(alpha: 1.0),
-              blur: effectsEnabled ? 2.8 : 0,
-              saturation: isDark ? 1.38 : 1.92,
-              refractionIndex: 1.22,
-              refractionWidth: 18,
-              dispersion: 1.15,
+              blur: effectsEnabled ? 7.5 : 0,
+              saturation: isDark ? 1.25 : 1.32,
+              refractionIndex: 1.12,
+              refractionWidth: 16,
+              dispersion: 0.85,
               specular: LiquidGlassLight.specular(
                 thickness: isDark ? 4.8 : 4.6,
                 sharpness: isDark ? 0.44 : 0.50,

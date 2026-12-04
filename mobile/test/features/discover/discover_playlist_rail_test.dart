@@ -53,7 +53,7 @@ void main() {
     expect(tailSkeleton, findsOneWidget);
     expect(
       find.descendant(of: tailSkeleton, matching: find.byType(NoraSkeletonBox)),
-      findsNWidgets(2),
+      findsNWidgets(3),
     );
     expect(
       find.descendant(of: tailSkeleton, matching: find.byType(ShaderMask)),

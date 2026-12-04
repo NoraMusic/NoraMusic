@@ -30,6 +30,7 @@ TogetherNotification? notificationForRoomEvent({
   required String currentUserId,
   required String currentRole,
   required bool enabled,
+  Map<String, String> memberNicknames = const {},
 }) {
   if (!enabled) return null;
   final payload = event.payload;
@@ -44,10 +45,16 @@ TogetherNotification? notificationForRoomEvent({
           text.trim().isEmpty) {
         return null;
       }
+      final senderName = _displayName(
+        senderId,
+        currentUserId,
+        nickname: payload['senderNickname'] as String?,
+        memberNicknames: memberNicknames,
+      );
       return TogetherNotification(
         kind: TogetherNotificationKind.chat,
         title: roomName,
-        body: '${_displayName(senderId, currentUserId)}：${_trim(text)}',
+        body: '$senderName：${_trim(text)}',
       );
     case 'room.request-song':
       final requester = payload['requestedBy'];
@@ -59,11 +66,17 @@ TogetherNotification? notificationForRoomEvent({
       }
       final track = payload['track'];
       final title = track is Map ? track['title'] : null;
+      final requesterName = _displayName(
+        requester,
+        currentUserId,
+        nickname: payload['requestedByNickname'] as String?,
+        memberNicknames: memberNicknames,
+      );
       return TogetherNotification(
         kind: TogetherNotificationKind.approvalRequest,
         title: roomName,
         body:
-            '${_displayName(requester, currentUserId)} 发起了点歌申请${title is String && title.isNotEmpty ? '：《$title》' : ''}',
+            '$requesterName 发起了点歌申请${title is String && title.isNotEmpty ? '：《$title》' : ''}',
       );
     case 'room.request-review':
       final requester = payload['requestedBy'];
@@ -82,8 +95,17 @@ TogetherNotification? notificationForRoomEvent({
   }
 }
 
-/// 把用户 ID 转成通知正文中的可读显示名：本人显示「我」，邮箱取账号段，过长截断。
-String _displayName(String userId, String currentUserId) {
+/// 把用户 ID 转成通知正文中的可读显示名：优先服务端昵称，其次本人显示「我」，邮箱取账号段，过长截断。
+String _displayName(
+  String userId,
+  String currentUserId, {
+  String? nickname,
+  Map<String, String> memberNicknames = const {},
+}) {
+  final direct = nickname?.trim();
+  if (direct != null && direct.isNotEmpty) return direct;
+  final mapped = memberNicknames[userId]?.trim();
+  if (mapped != null && mapped.isNotEmpty) return mapped;
   if (userId == currentUserId && currentUserId.isNotEmpty) return '我';
   if (userId.contains('@')) return userId.split('@').first;
   if (userId.length > 12) return userId.substring(0, 10);

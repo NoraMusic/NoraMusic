@@ -84,7 +84,11 @@ class _UserAvatarPickerSheetState
     final busy = avatar.busy || _pickingFile;
     final errorText = _localPickError ?? avatar.errorMessage;
 
-    final statusMeta = _syncStatusMeta(avatar.syncState, cloud.loggedIn, tokens);
+    final statusMeta = userAvatarSyncStatus(
+      avatar.syncState,
+      tokens,
+      loggedIn: cloud.loggedIn,
+    );
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -143,28 +147,29 @@ class _UserAvatarPickerSheetState
                       ),
                     ),
                     SizedBox(height: space.xs),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          statusMeta.icon,
-                          size: 14,
-                          color: statusMeta.color,
-                          applyTextScaling: false,
-                        ),
-                        SizedBox(width: space.xs),
-                        Flexible(
-                          child: Text(
-                            statusMeta.label,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: tokens.typo.caption.copyWith(
-                              color: statusMeta.color,
-                              fontWeight: FontWeight.w500,
+                    Semantics(
+                      liveRegion: true,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: space.xs,
+                        children: [
+                          Icon(
+                            statusMeta.icon,
+                            size: tokens.heights.iconSm,
+                            color: statusMeta.color,
+                            applyTextScaling: false,
+                          ),
+                          Flexible(
+                            child: Text(
+                              statusMeta.label,
+                              style: tokens.typo.caption.copyWith(
+                                color: colors.textSecondary,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ],
                 ),
@@ -253,7 +258,7 @@ class _UserAvatarPickerSheetState
                   TextButton(
                     onPressed: busy ? null : notifier.retrySync,
                     style: TextButton.styleFrom(
-                      minimumSize: const Size(44, 36),
+                      minimumSize: Size.square(tokens.heights.touchTarget),
                       padding: EdgeInsets.symmetric(horizontal: space.sm),
                     ),
                     child: const Text('重试'),
@@ -312,48 +317,6 @@ class _UserAvatarPickerSheetState
         SizedBox(height: space.sm),
       ],
     );
-  }
-
-  ({IconData icon, Color color, String label}) _syncStatusMeta(
-    UserAvatarSyncState syncState,
-    bool loggedIn,
-    NoraThemeTokens tokens,
-  ) {
-    final colors = tokens.colors;
-    if (!loggedIn) {
-      return (
-        icon: Icons.cloud_off_outlined,
-        color: colors.textSecondary,
-        label: '仅本地保存，登录云账号后可跨设备同步',
-      );
-    }
-    return switch (syncState) {
-      UserAvatarSyncState.synced => (
-        icon: Icons.cloud_done_outlined,
-        color: colors.success,
-        label: '已同步云端，换手机登录自动恢复',
-      ),
-      UserAvatarSyncState.syncing => (
-        icon: Icons.cloud_upload_outlined,
-        color: colors.accent,
-        label: '正在同步至云端…',
-      ),
-      UserAvatarSyncState.pendingUpload => (
-        icon: Icons.cloud_queue_outlined,
-        color: colors.warning,
-        label: '已保存本机，等待恢复网络后同步',
-      ),
-      UserAvatarSyncState.error => (
-        icon: Icons.cloud_off_outlined,
-        color: colors.danger,
-        label: '云同步未完成，可点击重试',
-      ),
-      UserAvatarSyncState.localOnly => (
-        icon: Icons.auto_awesome_outlined,
-        color: colors.textSecondary,
-        label: '系统随机默认头像，选择或上传后自动同步云端',
-      ),
-    };
   }
 }
 

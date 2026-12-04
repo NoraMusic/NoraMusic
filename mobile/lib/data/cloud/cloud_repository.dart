@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -17,6 +18,8 @@ final cloudRepositoryProvider = Provider<CloudRepository>((ref) {
   return repository;
 });
 
+typedef _NicknameEdit = ({String partition, String nickname, int updatedAt});
+
 /// 云服务核心仓库：安全存储会话凭据、统一请求通道（防跨源、
 /// 限体积、401 自动刷新重试一次）以及云歌单 outbox 同步编排。
 class CloudRepository extends ChangeNotifier {
@@ -26,7 +29,9 @@ class CloudRepository extends ChangeNotifier {
       http = http ?? isolatedDio() {
     ready = _load();
     // 初始化失败仍会通过 ready future 抛给消费者，这里只是防未处理异常。
-    unawaited(ready.catchError((Object _) {}));
+    unawaited(
+      ready.then((_) => _retryPendingNickname()).catchError((Object _) {}),
+    );
   }
   final CloudStore store;
   final SecretStore secrets;
@@ -41,6 +46,9 @@ class CloudRepository extends ChangeNotifier {
   Future<void>? _refreshing;
   bool _disposed = false;
   Future<void> _secureWrites = Future.value();
+  static const _nicknameBucket = 'account-nickname';
+  Future<void> _nicknameWork = Future.value();
+  _NicknameEdit? _pendingNickname;
   bool _syncing = false;
   /// 服务器实例的稳定 ID（由 base URL 派生），未配置时为 null。
   String? get serverId => base == null ? null : stableId(base.toString());
@@ -78,6 +86,7 @@ class CloudRepository extends ChangeNotifier {
         account = object(data['account']);
       }
     }
+    await _restorePendingNickname();
     if (!_disposed) notifyListeners();
   }
 
@@ -127,7 +136,10 @@ class CloudRepository extends ChangeNotifier {
         account = object(data['account']);
       }
     }
+    await _restorePendingNickname();
+    if (_disposed || generation != _generation) return;
     notifyListeners();
+    _retryPendingNickname();
   }
 
   /// 应用地址前探测 /health，确认是 NoraMusic 服务且 API 版本匹配。
@@ -385,7 +397,10 @@ class CloudRepository extends ChangeNotifier {
     }
     account = nextAccount;
     session = nextSession;
+    await _restorePendingNickname();
+    checkGeneration(generation);
     notifyListeners();
+    _retryPendingNickname();
   }
 
   /// 登出：先本地作废并清除会话密钥，再尽力通知服务端；
@@ -776,7 +791,21 @@ class CloudRepository extends ChangeNotifier {
   ) async {
     checkGeneration(expectedGeneration);
     final key = serverId == null ? null : 'session:$serverId';
-    account = nextAccount;
+    final current = account;
+    final merged = {...nextAccount};
+    // 头像和昵称各自按修改时间合并，晚到的账号响应可能只更新了其中一个字段。
+    if (current != null && current['id'] == nextAccount['id']) {
+      final currentAvatar = current['avatar'];
+      if (_avatarUpdatedAt(currentAvatar) >
+          _avatarUpdatedAt(nextAccount['avatar'])) {
+        merged['avatar'] = currentAvatar;
+      }
+      if (_nicknameUpdatedAt(current) > _nicknameUpdatedAt(nextAccount)) {
+        merged['nickname'] = current['nickname'];
+        merged['nicknameUpdatedAt'] = current['nicknameUpdatedAt'];
+      }
+    }
+    account = merged;
     if (key != null && session != null) {
       await _writeSecret(
         key,
@@ -788,7 +817,70 @@ class CloudRepository extends ChangeNotifier {
     }
   }
 
-  /// 拉取最新账号信息（含云端头像元数据），用于多设备同步刷新。
+  static int _avatarUpdatedAt(Object? avatar) => switch (avatar) {
+    {'updatedAt': final int time} => time,
+    _ => 0,
+  };
+
+  static int _nicknameUpdatedAt(Map<String, dynamic>? snapshot) =>
+      switch (snapshot?['nicknameUpdatedAt']) {
+        final int updatedAt => updatedAt,
+        _ => 0,
+      };
+
+  /// 昵称最大长度（按 Unicode 字符数计数）。
+  static const int maxNicknameLength = 24;
+
+  static final RegExp _controlChars = RegExp(r'[\x00-\x1F\x7F]');
+
+  /// 从账号快照解析用于展示的昵称：优先服务端 nickname，缺失或为空时回退邮箱前缀。
+  static String resolveAccountDisplayName(
+    Map<String, dynamic>? account, {
+    String fallback = '',
+  }) {
+    if (account == null) return fallback;
+    final rawNickname = account['nickname'];
+    if (rawNickname is String) {
+      final trimmed = rawNickname.trim();
+      if (trimmed.isNotEmpty) return trimmed;
+    }
+    final rawEmail = account['email'];
+    if (rawEmail is String) {
+      final prefix = rawEmail.split('@').first.trim();
+      if (prefix.isNotEmpty) return prefix;
+    }
+    return fallback;
+  }
+
+  /// 校验昵称合法性；不合法时返回可直接展示的中文错误文案，合法返回 null。
+  static String? validateNicknameInput(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return '请输入昵称';
+    if (_controlChars.hasMatch(trimmed)) return '昵称不能包含换行或控制字符';
+    if (trimmed.runes.length > maxNicknameLength) {
+      return '昵称最多 $maxNicknameLength 个字符';
+    }
+    return null;
+  }
+
+  _NicknameEdit? get _pendingNicknameForPartition {
+    final edit = _pendingNickname;
+    return loggedIn && edit?.partition == partition ? edit : null;
+  }
+
+  /// 当前账号中比云端更新、尚待同步的本机昵称。
+  String? get pendingNickname {
+    final edit = _pendingNicknameForPartition;
+    return edit != null && edit.updatedAt > _nicknameUpdatedAt(account)
+        ? edit.nickname
+        : null;
+  }
+
+  /// 当前账号展示最近的昵称，未设置时回退邮箱前缀。
+  String get displayName =>
+      loggedIn ? (pendingNickname ?? resolveAccountDisplayName(account)) : '';
+
+  /// 拉取最新账号信息（含云端头像与昵称），用于多设备同步刷新。
   Future<Map<String, dynamic>> fetchAccount(ServiceCall call) async {
     await call.wait(ready);
     final p = requirePartition();
@@ -800,11 +892,155 @@ class CloudRepository extends ChangeNotifier {
     return data;
   }
 
-  /// 同步内置头像预设到云端（kind=preset）。
-  Future<Map<String, dynamic>> updateAvatarPreset(
-    String presetId,
+  /// 保存昵称及修改时间，再同步到云端。相同的待同步昵称沿用原时间重试。
+  Future<Map<String, dynamic>> updateNickname(
+    String nickname,
     ServiceCall call,
   ) async {
+    final trimmed = nickname.trim();
+    if (validateNicknameInput(trimmed) != null) {
+      throw const ServiceFailure('INVALID_NICKNAME');
+    }
+    await call.wait(ready);
+    final p = requirePartition();
+    final generation = _generation;
+    final submittedPending = _pendingNicknameForPartition;
+    final updatedAt = math.max(
+      DateTime.now().millisecondsSinceEpoch,
+      _nicknameUpdatedAt(account) + 1,
+    );
+    return call.wait(
+      _queueNicknameWork(() async {
+        call.check();
+        _checkNicknameAccount(generation, p);
+        final pending = _pendingNicknameForPartition;
+        if (submittedPending?.nickname == trimmed &&
+            submittedPending != pending) {
+          return account!;
+        }
+        if (pending != null && pending.nickname == trimmed) {
+          return _syncNickname(pending, call, generation, refreshRemote: true);
+        }
+        if (account?['nickname'] == trimmed && pendingNickname == null) {
+          if (pending != null) await _clearPendingNickname(pending, generation);
+          return account!;
+        }
+        final edit = (partition: p, nickname: trimmed, updatedAt: updatedAt);
+        await store.put(_nicknameBucket, p, {
+          'nickname': edit.nickname,
+          'updatedAt': edit.updatedAt,
+        });
+        _checkNicknameAccount(generation, p);
+        _pendingNickname = edit;
+        notifyListeners();
+        return _syncNickname(edit, call, generation, refreshRemote: false);
+      }),
+    );
+  }
+
+  Future<T> _queueNicknameWork<T>(Future<T> Function() action) {
+    final work = _nicknameWork.then((_) => action());
+    _nicknameWork = work.then<void>((_) {}, onError: (Object _) {});
+    return work;
+  }
+
+  void _checkNicknameAccount(int generation, String expectedPartition) {
+    checkGeneration(generation);
+    if (!loggedIn || partition != expectedPartition) {
+      throw const ServiceFailure('CANCELLED');
+    }
+  }
+
+  Future<void> _restorePendingNickname() async {
+    final p = partition;
+    if (!loggedIn || p == null) return;
+    final generation = _generation;
+    try {
+      await _queueNicknameWork(() async {
+        _checkNicknameAccount(generation, p);
+        final record = await store.get(_nicknameBucket, p);
+        _checkNicknameAccount(generation, p);
+        _pendingNickname = switch (record) {
+          {'nickname': final String nickname, 'updatedAt': final int updatedAt}
+              when updatedAt > 0 && validateNicknameInput(nickname) == null =>
+            (partition: p, nickname: nickname, updatedAt: updatedAt),
+          _ => null,
+        };
+      });
+    } catch (_) {
+      // 本地队列不可用时仍可恢复已登录的账号资料。
+    }
+  }
+
+  void _retryPendingNickname() {
+    final edit = _pendingNicknameForPartition;
+    if (edit == null || _disposed) return;
+    final generation = _generation;
+    final call = ServiceCall();
+    unawaited(
+      _queueNicknameWork(() async {
+        if (_pendingNicknameForPartition != edit) return;
+        await _syncNickname(edit, call, generation, refreshRemote: true);
+      }).catchError((Object _) {}).whenComplete(call.finish),
+    );
+  }
+
+  Future<Map<String, dynamic>> _syncNickname(
+    _NicknameEdit edit,
+    ServiceCall call,
+    int generation, {
+    required bool refreshRemote,
+  }) async {
+    _checkNicknameAccount(generation, edit.partition);
+    call.check();
+    if (refreshRemote) await fetchAccount(call);
+    _checkNicknameAccount(generation, edit.partition);
+    if (edit.updatedAt > _nicknameUpdatedAt(account)) {
+      try {
+        final data = object(
+          await request(
+            'PUT',
+            ['account', 'nickname'],
+            call,
+            expectedPartition: edit.partition,
+            headers: {'X-Nora-Nickname-Updated-At': '${edit.updatedAt}'},
+            body: {'nickname': edit.nickname},
+          ),
+        );
+        _checkNicknameAccount(generation, edit.partition);
+        final confirmed = data['account'] is Map
+            ? object(data['account'])
+            : data;
+        if (confirmed['id'] != account?['id'] ||
+            confirmed['nickname'] is! String) {
+          throw const ServiceFailure('INVALID_RESPONSE');
+        }
+        await _updateCachedAccount(confirmed, generation);
+      } on ServiceFailure catch (error) {
+        if (error.code == 'INVALID_NICKNAME_UPDATED_AT') {
+          await _clearPendingNickname(edit, generation);
+        }
+        rethrow;
+      }
+    }
+    await _clearPendingNickname(edit, generation);
+    return account!;
+  }
+
+  Future<void> _clearPendingNickname(_NicknameEdit edit, int generation) async {
+    _checkNicknameAccount(generation, edit.partition);
+    await store.remove(_nicknameBucket, edit.partition);
+    _checkNicknameAccount(generation, edit.partition);
+    _pendingNickname = null;
+    notifyListeners();
+  }
+
+  /// 同步内置头像预设到云端，携带修改时的 Unix 毫秒时间戳。
+  Future<Map<String, dynamic>> updateAvatarPreset(
+    String presetId,
+    ServiceCall call, {
+    int updatedAt = 0,
+  }) async {
     await call.wait(ready);
     final p = requirePartition();
     final generation = _generation;
@@ -814,6 +1050,7 @@ class CloudRepository extends ChangeNotifier {
         ['account', 'avatar'],
         call,
         expectedPartition: p,
+        headers: _avatarUpdateHeaders(updatedAt),
         body: {'kind': 'preset', 'presetId': presetId},
       ),
     );
@@ -827,8 +1064,9 @@ class CloudRepository extends ChangeNotifier {
   Future<Map<String, dynamic>> uploadCustomAvatar(
     Uint8List bytes,
     String filename,
-    ServiceCall call,
-  ) async {
+    ServiceCall call, {
+    int updatedAt = 0,
+  }) async {
     await call.wait(ready);
     final p = requirePartition();
     final generation = _generation;
@@ -841,6 +1079,7 @@ class CloudRepository extends ChangeNotifier {
         ['account', 'avatar'],
         call,
         expectedPartition: p,
+        headers: _avatarUpdateHeaders(updatedAt),
         body: form,
         maxBytes: 2 * 1024 * 1024,
       ),
@@ -850,6 +1089,9 @@ class CloudRepository extends ChangeNotifier {
     }
     return data['avatar'] is Map ? object(data['avatar']) : data;
   }
+
+  static Map<String, String>? _avatarUpdateHeaders(int updatedAt) =>
+      updatedAt > 0 ? {'X-Nora-Avatar-Updated-At': '$updatedAt'} : null;
 
   /// 下载当前登录账号在云端保存的自定义头像图片字节。
   Future<Uint8List> downloadCustomAvatar(ServiceCall call) async {

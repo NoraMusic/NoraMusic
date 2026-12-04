@@ -96,7 +96,7 @@ const settingsSearchIndex = <SettingsSearchItem>[
     title: '淡入淡出',
     group: '播放',
     route: '/settings',
-    keywords: '淡入淡出 过渡',
+    keywords: '淡入淡出 过渡 智能过渡 交叉淡化 对照试听',
     icon: Icons.graphic_eq,
   ),
   SettingsSearchItem(
@@ -112,6 +112,14 @@ const settingsSearchIndex = <SettingsSearchItem>[
     route: '/settings',
     keywords: '自动换源 换源 失败',
     icon: Icons.refresh,
+    iosAvailable: false,
+  ),
+  SettingsSearchItem(
+    title: '车载蓝牙自动播放',
+    group: '播放',
+    route: '/settings',
+    keywords: '车机 汽车 蓝牙 自动 续播 车载',
+    icon: Icons.directions_car_outlined,
     iosAvailable: false,
   ),
   SettingsSearchItem(

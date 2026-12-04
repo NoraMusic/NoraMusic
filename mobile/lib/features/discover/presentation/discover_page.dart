@@ -7,61 +7,22 @@ import 'package:noramusic/designsystem/glass/glass_bottom_bar.dart';
 import 'package:noramusic/designsystem/glass/nora_floating_chrome.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/designsystem/source_picker_sheet.dart';
-import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/catalog.dart';
-import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 import 'package:noramusic/features/catalog/application/catalog_search.dart';
+import 'package:noramusic/features/discover/application/discover_roaming.dart';
 import 'package:noramusic/features/discover/presentation/discover_feed_sections.dart';
 import 'package:noramusic/features/discover/presentation/discover_notifier.dart';
-import 'package:noramusic/features/player/presentation/player_notifier.dart';
+import 'package:noramusic/features/discover/presentation/discover_roaming_card.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:noramusic/routing/route_ids.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
-class DiscoverPage extends ConsumerStatefulWidget {
+class DiscoverPage extends ConsumerWidget {
   const DiscoverPage({super.key});
 
   @override
-  ConsumerState<DiscoverPage> createState() => _DiscoverPageState();
-}
-
-class _DiscoverPageState extends ConsumerState<DiscoverPage> {
-  Playlist? _startingPlaylist;
-
-  Future<void> _playSpotlight(Playlist playlist, String feedSource) async {
-    if (_startingPlaylist != null) return;
-    setState(() => _startingPlaylist = playlist);
-    try {
-      final source = playlist.sourceCode ?? SourceCode(feedSource);
-      final tracks = await ref.read(playlistPlaybackLoaderProvider)(
-        source,
-        playlist.id,
-      );
-      if (!mounted) return;
-      if (tracks.isEmpty) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('此歌单暂无可播放歌曲')));
-        return;
-      }
-      await ref.read(playerProvider.notifier).playCatalogQueue(tracks);
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              error is CatalogException ? error.error.message : '歌单播放失败，请重试',
-            ),
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _startingPlaylist = null);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = NoraThemeTokens.of(context);
     final source = ref.watch(discoverSourceProvider);
     final defaultPlatform = ref.watch(
@@ -78,9 +39,6 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
     final spotlight = ref.watch(catalogFeedProvider(spotlightQuery));
     final charts = ref.watch(catalogFeedProvider(chartQuery));
     final home = NoraHomeTokens.of(context);
-    final spotlightIds = {
-      for (final item in spotlight.playlists.take(3)) item.id,
-    };
 
     Future<void> refresh() async {
       ref.invalidate(chartPreviewProvider);
@@ -88,6 +46,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
         for (final query in {spotlightQuery, chartQuery})
           ref.read(catalogFeedProvider(query).notifier).refresh(),
       ]);
+      await ref.read(discoverRoamingProvider(feedSource).notifier).refresh();
     }
 
     return Scaffold(
@@ -130,16 +89,9 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                   SliverPadding(
                     padding: insets,
                     sliver: SliverToBoxAdapter(
-                      child: DiscoverSpotlight(
-                        key: ValueKey(spotlightQuery),
-                        state: spotlight,
+                      child: DiscoverRoamingCard(
+                        key: ValueKey('roaming-$feedSource'),
                         source: feedSource,
-                        retry: ref
-                            .read(catalogFeedProvider(spotlightQuery).notifier)
-                            .retry,
-                        startingPlaylist: _startingPlaylist,
-                        onPlay: (playlist) =>
-                            _playSpotlight(playlist, feedSource),
                       ),
                     ),
                   ),
@@ -164,7 +116,6 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                       ),
                       source: feedSource,
                       padding: insets,
-                      excludedIds: spotlightIds,
                     ),
                   ),
                   SliverPadding(

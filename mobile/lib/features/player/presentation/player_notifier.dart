@@ -23,6 +23,7 @@ import 'package:noramusic/features/library/application/local_music.dart';
 import 'package:noramusic/features/library/application/listening_history.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
 import 'package:noramusic/features/player/domain/playback_session.dart';
+import 'package:noramusic/features/player/domain/track_transition.dart';
 import 'package:noramusic/features/player/application/playback_session_store.dart';
 import 'package:noramusic/features/player/application/playback_session_backup.dart';
 import 'package:noramusic/features/player/application/audio_playback_service.dart';
@@ -256,7 +257,9 @@ class PlayerNotifier extends Notifier<PlayerState> {
   /// 当前一起听房间 id;为 null 表示不在房间中。
   String? _roomId;
   bool _roomSession = false;
-  bool _startupSessionHandled = false;
+  Future<void>? _sessionInitialization;
+  bool _externalStartupRequested = false;
+  Future<bool>? _externalResume;
 
   /// 是否处于仅离线模式(只允许本地缓存文件播放)。
   bool _offlineOnly = false;
@@ -484,6 +487,15 @@ class PlayerNotifier extends Notifier<PlayerState> {
     final created = PlaybackPrefetchCoordinator(
       prepare: (track, cancellation) async {
         final service = ref.read(audioPlaybackServiceProvider);
+        if (_offlineOnly) {
+          return service is AudioPlaybackService
+              ? service.prepareNext(
+                  track,
+                  cancellation: cancellation,
+                  offlineOnly: true,
+                )
+              : null;
+        }
         if (service is! PrefetchPlaybackService) return null;
         return (service as PrefetchPlaybackService).prepareNext(
           track,
@@ -551,9 +563,19 @@ class PlayerNotifier extends Notifier<PlayerState> {
           (previous?.isPlaying != true || previous?.isLoading == true);
       if ((becameAudible || (planChanged && next.isPlaying)) &&
           _canPrefetch(next)) {
-        unawaited(_ensurePrefetch().warm());
+        unawaited(_warmNext());
       }
     });
+    ref.listen(
+      settingsProvider.select(
+        (settings) => (settings.crossfade, settings.trackTransition),
+      ),
+      (_, _) {
+        if (!state.isPlaying || state.isLoading || !_canPrefetch(state)) return;
+        _syncPrefetchPlan(state);
+        unawaited(_warmNext());
+      },
+    );
     final saved = ref.read(libraryPersistenceProvider).read('player-library');
     final library = saved == null ? const PlayerState() : _libraryState(saved);
     final session = ref.read(playbackSessionStoreProvider).session;
@@ -605,9 +627,12 @@ class PlayerNotifier extends Notifier<PlayerState> {
   }
 
   /// 每次进程启动只执行一次；远端只允许恢复本设备，且不能覆盖启动后的操作。
-  Future<void> initializePlaybackSession() async {
-    if (_startupSessionHandled) return;
-    _startupSessionHandled = true;
+  Future<void> initializePlaybackSession({bool playOnStartup = true}) {
+    if (!playOnStartup) _externalStartupRequested = true;
+    return _sessionInitialization ??= _initializePlaybackSession();
+  }
+
+  Future<void> _initializePlaybackSession() async {
     final backup = ref.read(playbackSessionBackupProvider);
     final revision = _queueRevision;
     final generation = _playGeneration;
@@ -633,12 +658,76 @@ class PlayerNotifier extends Notifier<PlayerState> {
       }
     }
     if (!untouched() ||
+        _externalStartupRequested ||
         !ref.read(settingsProvider).autoPlayOnStartup ||
         state.currentTrack == null) {
       return;
     }
     // 随机模式也从关闭前的歌曲开始，后续切歌才遵循模式。
     playQueuedTrack(state.currentTrack!.id);
+  }
+
+  /// 系统播放键、车机连接和快捷指令共用这个入口。多个同时到达的指令只恢复一次。
+  Future<bool> resumeFromExternal({Future<bool> Function()? canStart}) =>
+      _externalResume ??= _resumeFromExternal(canStart).whenComplete(() {
+        _externalResume = null;
+      });
+
+  Future<bool> _resumeFromExternal(Future<bool> Function()? canStart) async {
+    final generation = _playGeneration;
+    await initializePlaybackSession(playOnStartup: false);
+    if (!ref.mounted ||
+        _roomSession ||
+        _roomId != null ||
+        _remoteOutput != null) {
+      return false;
+    }
+    if (canStart != null && !await canStart()) return false;
+    if (!ref.mounted || generation != _playGeneration) return false;
+    if (state.isPlaying) return true;
+
+    final track = state.catalogTrack ?? state.currentTrack?.track;
+    if (track == null || _pendingCatalogGeneration != null) return false;
+    final service = ref.read(audioPlaybackServiceProvider);
+    final current = service.currentPlaybackState;
+    if (state.catalogTrack == null ||
+        state.playbackError != null ||
+        current.processingState == AudioProcessingState.idle ||
+        current.processingState == AudioProcessingState.error ||
+        current.processingState == AudioProcessingState.completed) {
+      await _playCatalogTrack(
+        track,
+        offlineOnly: _offlineOnly,
+        externalRequest: true,
+        canStart: canStart,
+      );
+    } else {
+      _userPaused = false;
+      await service.resume();
+    }
+    if (!ref.mounted || state.catalogTrack?.key != track.key || _userPaused) {
+      return false;
+    }
+    final playback = service.currentPlaybackState;
+    if (playback.playing) return true;
+    if (state.playbackError != null || (canStart != null && !await canStart())) {
+      return false;
+    }
+    try {
+      final result = await service.playbackStates
+          .timeout(const Duration(seconds: 4))
+          .firstWhere(
+            (snapshot) =>
+                snapshot.playing ||
+                snapshot.processingState == AudioProcessingState.error,
+          );
+      return ref.mounted &&
+          state.catalogTrack?.key == track.key &&
+          !_userPaused &&
+          result.playing;
+    } on TimeoutException {
+      return false;
+    }
   }
 
   /// 用云端同步快照替换本地曲库字段，保留当前播放会话等运行态字段。
@@ -758,9 +847,63 @@ class PlayerNotifier extends Notifier<PlayerState> {
       ref.mounted &&
       _roomId == null &&
       _remoteOutput == null &&
-      !_offlineOnly &&
+      (!_offlineOnly || _overlapEnabled) &&
       state.catalogTrack != null &&
       state.mode != PlaybackMode.singleLoop;
+
+  bool get _overlapEnabled {
+    final settings = ref.read(settingsProvider);
+    return settings.crossfade &&
+        settings.trackTransition != TrackTransitionMode.shortFade;
+  }
+
+  Future<void> _warmNext() async {
+    final generation = _playGeneration;
+    final prefetch = _ensurePrefetch();
+    await prefetch.warm();
+    if (!ref.mounted ||
+        generation != _playGeneration ||
+        !state.isPlaying ||
+        state.isLoading ||
+        !_canPrefetch(state) ||
+        !_overlapEnabled) {
+      return;
+    }
+    final playback = ref.read(audioPlaybackServiceProvider);
+    if (playback is! AudioPlaybackService) return;
+    PlaybackPreparation? next() => prefetch.peekPreparedNext(
+      skipFailed: ref.read(settingsProvider).skipOnPlaybackFailure,
+    );
+    final prepared = next();
+    if (prepared == null) return;
+    final track = prepared.originalTrack;
+    bool stillExpected() =>
+        ref.mounted &&
+        generation == _playGeneration &&
+        !_userPaused &&
+        state.isPlaying &&
+        !state.isLoading &&
+        _canPrefetch(state) &&
+        _overlapEnabled &&
+        identical(next(), prepared);
+    await playback.prepareTrackTransition(
+      prepared,
+      stillExpected: stillExpected,
+      requestNext: () {
+        if (!stillExpected()) return;
+        final claimed = prefetch.takePreparedFor(track);
+        unawaited(
+          _playCatalogTrack(
+            track,
+            continuingFailureChain: true,
+            prepared: claimed,
+            offlineOnly: _offlineOnly,
+            automaticTransition: true,
+          ),
+        );
+      },
+    );
+  }
 
   /// 仅在曲目、队列或模式变化时遍历队列。恢复播放可复用暂停前的计划。
   void _syncPrefetchPlan(PlayerState state) {
@@ -892,6 +1035,23 @@ class PlayerNotifier extends Notifier<PlayerState> {
     bool continuingFailureChain = false,
     PlaybackPreparation? prepared,
     bool offlineOnly = false,
+  }) => _playCatalogTrack(
+    track,
+    roomId: roomId,
+    continuingFailureChain: continuingFailureChain,
+    prepared: prepared,
+    offlineOnly: offlineOnly,
+  );
+
+  Future<void> _playCatalogTrack(
+    Track track, {
+    String? roomId,
+    bool continuingFailureChain = false,
+    PlaybackPreparation? prepared,
+    bool offlineOnly = false,
+    bool automaticTransition = false,
+    bool externalRequest = false,
+    Future<bool> Function()? canStart,
   }) async {
     if ((_roomId != null && _roomId != roomId) ||
         (_pendingCatalogGeneration != null &&
@@ -899,10 +1059,13 @@ class PlayerNotifier extends Notifier<PlayerState> {
       prepared?.release();
       return;
     }
-    if (offlineOnly || roomId != null || _remoteOutput != null) {
+    if (canStart != null ||
+        (offlineOnly && prepared?.localUri == null) ||
+        roomId != null ||
+        _remoteOutput != null) {
       prepared?.release();
       prepared = null;
-    } else {
+    } else if (!offlineOnly) {
       prepared ??= _ensurePrefetch().takePreparedFor(track);
     }
     if (roomId == null) _roomSession = false;
@@ -1000,7 +1163,9 @@ class PlayerNotifier extends Notifier<PlayerState> {
       }
       // Android 13+ 在应用获得通知权限前会隐藏前台服务通知。
       // 仅在 activity 可见且用户明确触发播放时才发起权限请求。
-      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      if (!externalRequest &&
+          !automaticTransition &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         await const SystemRepository().ensureNotificationPermission();
       }
       if (!ref.mounted || generation != _playGeneration) return;
@@ -1010,8 +1175,23 @@ class PlayerNotifier extends Notifier<PlayerState> {
         await roomAudio
             .prepareRoomTrack(track)
             .timeout(const Duration(seconds: 32));
+      } else if (canStart != null && playback is AudioPlaybackService) {
+        await playback
+            .playWhenReady(track, canStart: canStart, offlineOnly: offlineOnly)
+            .timeout(
+              SourceSwitchCoordinator.maxResolutionBudget +
+                  const Duration(seconds: 35),
+            );
       } else {
-        if (!offlineOnly &&
+        if (offlineOnly &&
+            prepared?.localUri != null &&
+            playback is AudioPlaybackService) {
+          final preparation = prepared!;
+          prepared = null;
+          await playback
+              .playPrepared(track, preparation, offlineOnly: true)
+              .timeout(const Duration(seconds: 35));
+        } else if (!offlineOnly &&
             prepared != null &&
             playback is PrefetchPlaybackService) {
           final preparation = prepared;
@@ -1035,7 +1215,15 @@ class PlayerNotifier extends Notifier<PlayerState> {
       }
     } catch (error) {
       if (ref.mounted && generation == _playGeneration) {
-        await _finishPlaybackFailure(error, generation, service);
+        if (canStart == null) {
+          await _finishPlaybackFailure(error, generation, service);
+        } else {
+          state = state.copyWith(
+            isPlaying: false,
+            isLoading: false,
+            playbackError: failureText(error),
+          );
+        }
       }
     } finally {
       prepared?.release();

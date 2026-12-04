@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:crypto/crypto.dart';
@@ -22,7 +23,7 @@ enum UserAvatarSyncState {
   /// 正在上传或从云端拉取头像。
   syncing,
 
-  /// 本地已更新，等待网络恢复后上传云端。
+  /// 本地已更新，尚未收到云端确认。
   pendingUpload,
 
   /// 最近一次上传/拉取失败。
@@ -107,7 +108,9 @@ class UserAvatarNotifier extends Notifier<UserAvatarState> {
   late final CloudRepository _cloud;
   bool _disposed = false;
   String? _lastPartition;
+  late int _lastGeneration;
   String? _lastRemoteSignature;
+  ServiceCall? _accountCall;
   int _opToken = 0;
 
   @override
@@ -116,9 +119,11 @@ class UserAvatarNotifier extends Notifier<UserAvatarState> {
     _cloud.addListener(_onCloudChanged);
     ref.onDispose(() {
       _disposed = true;
+      _accountCall?.cancel();
       _cloud.removeListener(_onCloudChanged);
     });
     _lastPartition = _cloud.partition;
+    _lastGeneration = _cloud.generation;
     _lastRemoteSignature = _remoteAvatarSignature();
     final initial = _initialSyncState();
     unawaited(_hydrate(refreshRemote: _cloud.loggedIn));
@@ -129,7 +134,9 @@ class UserAvatarNotifier extends Notifier<UserAvatarState> {
     if (_cloud.loggedIn) {
       final remote = _readRemoteAvatar();
       final fallback = _defaultPresetForCurrentUser().id;
-      if (remote != null && remote.kind == 'preset' && remote.presetId != null) {
+      if (remote != null &&
+          remote.kind == 'preset' &&
+          remote.presetId != null) {
         return UserAvatarState(
           presetId: findUserAvatarPreset(remote.presetId)?.id ?? fallback,
           isExplicitPreset: true,
@@ -157,15 +164,37 @@ class UserAvatarNotifier extends Notifier<UserAvatarState> {
   void _onCloudChanged() {
     if (_disposed) return;
     final currentPartition = _cloud.partition;
-    final currentSig = _remoteAvatarSignature();
-    if (currentPartition == _lastPartition &&
-        currentSig == _lastRemoteSignature) {
+    final generation = _cloud.generation;
+    final accountChanged =
+        currentPartition != _lastPartition || generation != _lastGeneration;
+    final signature = _remoteAvatarSignature();
+    // 头像请求完成前仓库会发出账号通知。由在途操作处理回执及待上传标记。
+    if (!accountChanged &&
+        (_accountCall != null || signature == _lastRemoteSignature)) {
       return;
     }
-    final partitionChanged = currentPartition != _lastPartition;
     _lastPartition = currentPartition;
-    _lastRemoteSignature = currentSig;
-    unawaited(_hydrate(refreshRemote: partitionChanged && _cloud.loggedIn));
+    _lastGeneration = generation;
+    _lastRemoteSignature = signature;
+    unawaited(_hydrate(refreshRemote: accountChanged && _cloud.loggedIn));
+  }
+
+  int _beginOperation() {
+    // 避免迟到的账号请求覆盖刚更新的头像。
+    _accountCall?.cancel();
+    _accountCall = null;
+    return ++_opToken;
+  }
+
+  ServiceCall _startAccountCall(Duration timeout) {
+    final call = ServiceCall(timeout: timeout);
+    _accountCall = call;
+    return call;
+  }
+
+  void _finishAccountCall(ServiceCall call) {
+    if (identical(_accountCall, call)) _accountCall = null;
+    call.finish();
   }
 
   String _storeKey() => _cloud.partition ?? _guestKey;
@@ -188,22 +217,13 @@ class UserAvatarNotifier extends Notifier<UserAvatarState> {
     return '${remote.kind}:${remote.presetId ?? ''}:${remote.hash ?? ''}:${remote.updatedAt}';
   }
 
-  _RemoteAvatarMeta? _readRemoteAvatar() {
-    final account = _cloud.account;
-    if (account == null) return null;
-    final raw = account['avatar'];
-    if (raw is! Map) return null;
-    final kind = raw['kind'] as String? ?? 'none';
-    final presetId = raw['presetId'] as String?;
-    final hash = raw['hash'] as String?;
-    final updatedAt = (raw['updatedAt'] as num?)?.toInt() ?? 0;
-    return _RemoteAvatarMeta(
-      kind: kind,
-      presetId: presetId,
-      hash: hash,
-      updatedAt: updatedAt,
-    );
-  }
+  _RemoteAvatarMeta? _readRemoteAvatar() =>
+      _RemoteAvatarMeta.fromJson(_cloud.account?['avatar']);
+
+  int _nextAvatarUpdatedAt() => math.max(
+    DateTime.now().millisecondsSinceEpoch,
+    (_readRemoteAvatar()?.updatedAt ?? 0) + 1,
+  );
 
   Future<String> _resolveGuestDefaultPreset() async {
     try {
@@ -224,7 +244,7 @@ class UserAvatarNotifier extends Notifier<UserAvatarState> {
 
   /// 初始化或账号切换后恢复本地缓存并与云端对账。
   Future<void> _hydrate({required bool refreshRemote}) async {
-    final token = ++_opToken;
+    final token = _beginOperation();
     try {
       await _cloud.ready;
     } catch (_) {
@@ -257,39 +277,47 @@ class UserAvatarNotifier extends Notifier<UserAvatarState> {
     // 2. 未登录直接结束（保留本地头像与随机默认头像）。
     if (!_cloud.loggedIn) return;
 
-    // 3. 若有待上传的本地修改，优先推送到云端；否则按云端元数据对齐。
-    final pendingUpload = localRecord?['pendingUpload'] == true;
-    if (pendingUpload) {
-      await _pushPendingLocalRecord(localRecord!, token: token);
-      return;
+    final pending = localRecord?['pendingUpload'] == true ? localRecord : null;
+    if (pending == null) {
+      await _reconcileRemoteAvatar(
+        _readRemoteAvatar(),
+        fallbackPreset: fallbackPreset,
+        token: token,
+      );
+      if (!refreshRemote || _disposed || token != _opToken) return;
     }
 
-    // 4. 先应用当前会话中已携带的云端头像元数据。
-    await _reconcileRemoteAvatar(
-      _readRemoteAvatar(),
-      fallbackPreset: fallbackPreset,
-      token: token,
-    );
-    if (_disposed || token != _opToken) return;
-
-    // 5. 后台拉取一次 GET /api/v1/account，捕获其他手机上最新的头像修改。
+    // 重试前读最新的账号快照。旧服务端也能避免已知的旧头像覆盖云端。
     if (refreshRemote) {
-      final call = ServiceCall(timeout: const Duration(seconds: 12));
+      if (pending != null) _markSyncing();
+      final call = _startAccountCall(const Duration(seconds: 12));
       try {
         await _cloud.fetchAccount(call);
         if (_disposed || token != _opToken) return;
         _lastRemoteSignature = _remoteAvatarSignature();
-        await _reconcileRemoteAvatar(
-          _readRemoteAvatar(),
-          fallbackPreset: fallbackPreset,
-          token: token,
-        );
-      } catch (_) {
-        // 后台刷新失败不覆盖当前已展示的头像。
+      } catch (error) {
+        if (pending != null && !_disposed && token == _opToken) {
+          _markUploadPending(error);
+        }
+        return;
       } finally {
-        call.finish();
+        _finishAccountCall(call);
       }
     }
+
+    final remote = _readRemoteAvatar();
+    if (pending != null &&
+        (remote == null ||
+            remote.updatedAt == 0 ||
+            remote.updatedAt < _avatarUpdatedAt(pending['updatedAt']))) {
+      await _pushPendingLocalRecord(pending, token: token);
+      return;
+    }
+    await _reconcileRemoteAvatar(
+      remote,
+      fallbackPreset: fallbackPreset,
+      token: token,
+    );
   }
 
   Future<void> _applyLocalRecord(
@@ -351,7 +379,7 @@ class UserAvatarNotifier extends Notifier<UserAvatarState> {
     required String fallbackPreset,
     required int token,
   }) async {
-    if (remote == null || remote.kind == 'none') {
+    if (remote == null || (remote.kind == 'none' && remote.updatedAt == 0)) {
       if (!state.isExplicitPreset && !state.isCustom) {
         state = state.copyWith(
           presetId: fallbackPreset,
@@ -362,8 +390,21 @@ class UserAvatarNotifier extends Notifier<UserAvatarState> {
       return;
     }
 
+    if (remote.kind == 'none') {
+      // 显式清空也有修改时间，旧的离线选择不能将其恢复。
+      await _saveLocalRecord({
+        'kind': 'none',
+        'updatedAt': remote.updatedAt,
+        'pendingUpload': false,
+      });
+      if (_disposed || token != _opToken) return;
+      state = UserAvatarState(presetId: fallbackPreset);
+      return;
+    }
+
     if (remote.kind == 'preset') {
-      final validId = findUserAvatarPreset(remote.presetId)?.id ?? fallbackPreset;
+      final validId =
+          findUserAvatarPreset(remote.presetId)?.id ?? fallbackPreset;
       await _saveLocalRecord({
         'kind': 'preset',
         'presetId': validId,
@@ -379,61 +420,34 @@ class UserAvatarNotifier extends Notifier<UserAvatarState> {
       return;
     }
 
-    if (remote.kind == 'custom' && remote.hash != null && remote.hash!.isNotEmpty) {
-      final hash = remote.hash!;
-      // 如果内存或本机磁盘已有同一份 SHA-256 头像，直接使用，无需重复下载。
-      if (state.customHash == hash && state.customBytes != null) {
-        state = state.copyWith(
-          syncState: UserAvatarSyncState.synced,
-          busy: false,
-          clearError: true,
-        );
-        return;
-      }
-      final cached = await _readCachedAvatarBytes(hash);
-      if (_disposed || token != _opToken) return;
-      if (cached != null) {
-        await _saveLocalRecord({
-          'kind': 'custom',
-          'hash': hash,
-          'updatedAt': remote.updatedAt,
-          'pendingUpload': false,
-        });
-        if (_disposed || token != _opToken) return;
-        state = UserAvatarState(
-          presetId: fallbackPreset,
-          customHash: hash,
-          customBytes: cached,
-          syncState: UserAvatarSyncState.synced,
-        );
-        return;
-      }
+    final hash = remote.hash;
+    if (hash == null) return;
+    // 云端版本已确定，即使图片暂时下载失败也不再重传旧头像。
+    await _saveLocalRecord({
+      'kind': 'custom',
+      'hash': hash,
+      'updatedAt': remote.updatedAt,
+      'pendingUpload': false,
+    });
+    if (_disposed || token != _opToken) return;
 
+    final inMemory = state.customHash == hash ? state.customBytes : null;
+    var bytes = inMemory ?? await _readCachedAvatarBytes(hash);
+    if (_disposed || token != _opToken) return;
+
+    if (bytes == null) {
       // 换手机后本地没有缓存：自动从云端下载自定义头像并落盘缓存。
-      state = state.copyWith(
-        busy: true,
-        syncState: UserAvatarSyncState.syncing,
-        clearError: true,
-      );
+      _markSyncing();
       final call = ServiceCall(timeout: const Duration(seconds: 20));
       try {
-        final bytes = await _cloud.downloadCustomAvatar(call);
+        final downloaded = await _cloud.downloadCustomAvatar(call);
         if (_disposed || token != _opToken) return;
-        await _writeCachedAvatarBytes(hash, bytes);
-        await _saveLocalRecord({
-          'kind': 'custom',
-          'hash': hash,
-          'updatedAt': remote.updatedAt,
-          'pendingUpload': false,
-        });
-        if (_disposed || token != _opToken) return;
-        state = UserAvatarState(
-          presetId: fallbackPreset,
-          customHash: hash,
-          customBytes: bytes,
-          busy: false,
-          syncState: UserAvatarSyncState.synced,
-        );
+        // 账号可能在读取元数据和图片之间又修改了头像。
+        if (sha256.convert(downloaded).toString() != hash) {
+          throw const ServiceFailure('INVALID_RESPONSE');
+        }
+        await _writeCachedAvatarBytes(hash, downloaded);
+        bytes = downloaded;
       } catch (_) {
         if (_disposed || token != _opToken) return;
         state = state.copyWith(
@@ -441,38 +455,51 @@ class UserAvatarNotifier extends Notifier<UserAvatarState> {
           syncState: UserAvatarSyncState.error,
           errorMessage: '云端头像下载失败，稍后可重试',
         );
+        return;
       } finally {
         call.finish();
       }
     }
+    if (_disposed || token != _opToken) return;
+    state = UserAvatarState(
+      presetId: fallbackPreset,
+      customHash: hash,
+      customBytes: bytes,
+      syncState: UserAvatarSyncState.synced,
+    );
   }
 
   Future<void> _pushPendingLocalRecord(
     Map<String, dynamic> record, {
     required int token,
   }) async {
-    final kind = record['kind'] as String?;
-    if (kind == 'preset') {
-      final id = record['presetId'] as String?;
-      if (id != null && findUserAvatarPreset(id) != null) {
-        await _syncPresetToCloud(id, token: token);
-      }
-    } else if (kind == 'custom') {
-      final hash = record['hash'] as String?;
-      if (hash != null) {
+    final updatedAt = _avatarUpdatedAt(record['updatedAt']);
+    switch (record) {
+      case {'kind': 'preset', 'presetId': final String id}
+          when findUserAvatarPreset(id) != null:
+        await _syncPresetToCloud(id, updatedAt, token: token);
+        return;
+      case {'kind': 'custom', 'hash': final String hash}:
         final bytes = await _readCachedAvatarBytes(hash);
-        if (bytes != null && !_disposed && token == _opToken) {
-          await _syncCustomBytesToCloud(bytes, hash, token: token);
+        if (_disposed || token != _opToken) return;
+        if (bytes != null) {
+          await _syncCustomBytesToCloud(bytes, updatedAt, token: token);
+          return;
         }
-      }
     }
+    state = state.copyWith(
+      busy: false,
+      syncState: UserAvatarSyncState.pendingUpload,
+      errorMessage: '无法读取本机头像，请重新选择',
+    );
   }
 
   /// 选择一个内置头像，立即生效；已登录时同步到云端。
   Future<void> selectPreset(String presetId) async {
     final preset = findUserAvatarPreset(presetId);
     if (preset == null) return;
-    final token = ++_opToken;
+    final token = _beginOperation();
+    final updatedAt = _nextAvatarUpdatedAt();
 
     final loggedIn = _cloud.loggedIn;
     state = UserAvatarState(
@@ -487,12 +514,12 @@ class UserAvatarNotifier extends Notifier<UserAvatarState> {
     await _saveLocalRecord({
       'kind': 'preset',
       'presetId': preset.id,
-      'updatedAt': DateTime.now().millisecondsSinceEpoch,
+      'updatedAt': updatedAt,
       'pendingUpload': loggedIn,
     });
     if (_disposed || token != _opToken || !loggedIn) return;
 
-    await _syncPresetToCloud(preset.id, token: token);
+    await _syncPresetToCloud(preset.id, updatedAt, token: token);
   }
 
   /// 随机换一个与当前不同的内置头像。
@@ -513,7 +540,8 @@ class UserAvatarNotifier extends Notifier<UserAvatarState> {
       state = state.copyWith(errorMessage: '图片体积过大，请选择 16 MB 以内的图片');
       return;
     }
-    final token = ++_opToken;
+    final token = _beginOperation();
+    final updatedAt = _nextAvatarUpdatedAt();
     state = state.copyWith(
       busy: true,
       syncState: _cloud.loggedIn
@@ -547,11 +575,12 @@ class UserAvatarNotifier extends Notifier<UserAvatarState> {
 
     final hash = sha256.convert(processed).toString();
     await _writeCachedAvatarBytes(hash, processed);
+    if (_disposed || token != _opToken) return;
     final loggedIn = _cloud.loggedIn;
     await _saveLocalRecord({
       'kind': 'custom',
       'hash': hash,
-      'updatedAt': DateTime.now().millisecondsSinceEpoch,
+      'updatedAt': updatedAt,
       'pendingUpload': loggedIn,
     });
     if (_disposed || token != _opToken) return;
@@ -568,82 +597,85 @@ class UserAvatarNotifier extends Notifier<UserAvatarState> {
     );
 
     if (!loggedIn) return;
-    await _syncCustomBytesToCloud(processed, hash, token: token);
+    await _syncCustomBytesToCloud(processed, updatedAt, token: token);
   }
 
   /// 重试同步（用于网络失败后的手动重试）。
   Future<void> retrySync() async {
-    if (!_cloud.loggedIn) return;
+    if (!_cloud.loggedIn || state.busy) return;
     await _hydrate(refreshRemote: true);
   }
 
-  Future<void> _syncPresetToCloud(String presetId, {required int token}) async {
-    final call = ServiceCall(timeout: const Duration(seconds: 15));
-    try {
-      await _cloud.updateAvatarPreset(presetId, call);
-      if (_disposed || token != _opToken) return;
-      _lastRemoteSignature = _remoteAvatarSignature();
-      await _saveLocalRecord({
-        'kind': 'preset',
-        'presetId': presetId,
-        'updatedAt': DateTime.now().millisecondsSinceEpoch,
-        'pendingUpload': false,
-      });
-      if (_disposed || token != _opToken) return;
-      state = state.copyWith(
-        busy: false,
-        syncState: UserAvatarSyncState.synced,
-        clearError: true,
-      );
-    } catch (error) {
-      if (_disposed || token != _opToken) return;
-      state = state.copyWith(
-        busy: false,
-        syncState: UserAvatarSyncState.pendingUpload,
-        errorMessage: _describeError(error),
-      );
-    } finally {
-      call.finish();
-    }
-  }
+  Future<void> _syncPresetToCloud(
+    String presetId,
+    int updatedAt, {
+    required int token,
+  }) => _syncAvatarToCloud(
+    (call) => _cloud.updateAvatarPreset(presetId, call, updatedAt: updatedAt),
+    timeout: const Duration(seconds: 15),
+    token: token,
+  );
 
   Future<void> _syncCustomBytesToCloud(
     Uint8List bytes,
-    String localHash, {
+    int updatedAt, {
+    required int token,
+  }) => _syncAvatarToCloud(
+    (call) => _cloud.uploadCustomAvatar(
+      bytes,
+      'avatar.png',
+      call,
+      updatedAt: updatedAt,
+    ),
+    timeout: const Duration(seconds: 25),
+    token: token,
+  );
+
+  Future<void> _syncAvatarToCloud(
+    Future<Map<String, dynamic>> Function(ServiceCall) upload, {
+    required Duration timeout,
     required int token,
   }) async {
-    final call = ServiceCall(timeout: const Duration(seconds: 25));
+    _markSyncing();
+    final call = _startAccountCall(timeout);
+    final _RemoteAvatarMeta winner;
     try {
-      final result = await _cloud.uploadCustomAvatar(bytes, 'avatar.png', call);
+      final result = await upload(call);
       if (_disposed || token != _opToken) return;
+      final confirmed = _RemoteAvatarMeta.fromJson(result);
+      if (confirmed == null) throw const ServiceFailure('INVALID_RESPONSE');
       _lastRemoteSignature = _remoteAvatarSignature();
-      final remoteHash = (result['hash'] as String?) ?? localHash;
-      if (remoteHash != localHash) {
-        await _writeCachedAvatarBytes(remoteHash, bytes);
-      }
-      await _saveLocalRecord({
-        'kind': 'custom',
-        'hash': remoteHash,
-        'updatedAt': DateTime.now().millisecondsSinceEpoch,
-        'pendingUpload': false,
-      });
-      if (_disposed || token != _opToken) return;
-      state = state.copyWith(
-        customHash: remoteHash,
-        busy: false,
-        syncState: UserAvatarSyncState.synced,
-        clearError: true,
-      );
+      final cached = _readRemoteAvatar();
+      winner = cached != null && cached.updatedAt > confirmed.updatedAt
+          ? cached
+          : confirmed;
     } catch (error) {
-      if (_disposed || token != _opToken) return;
-      state = state.copyWith(
-        busy: false,
-        syncState: UserAvatarSyncState.pendingUpload,
-        errorMessage: _describeError(error),
-      );
+      if (!_disposed && token == _opToken) _markUploadPending(error);
+      return;
     } finally {
-      call.finish();
+      _finishAccountCall(call);
     }
+    await _reconcileRemoteAvatar(
+      winner,
+      fallbackPreset: _defaultPresetForCurrentUser().id,
+      token: token,
+    );
+  }
+
+  void _markSyncing() {
+    state = state.copyWith(
+      busy: true,
+      syncState: UserAvatarSyncState.syncing,
+      clearError: true,
+    );
+  }
+
+  void _markUploadPending(Object error) {
+    state = state.copyWith(
+      busy: false,
+      syncState: UserAvatarSyncState.pendingUpload,
+      errorMessage: _describeError(error),
+    );
   }
 
   String _describeError(Object error) {
@@ -651,8 +683,9 @@ class UserAvatarNotifier extends Notifier<UserAvatarState> {
       return switch (error.code) {
         'AVATAR_SIZE_LIMIT' => '头像超过 4 MB 上限',
         'INVALID_AVATAR_FILE' => '服务端不支持该图片格式',
+        'INVALID_AVATAR_UPDATED_AT' => '头像修改时间无效，请校准设备时间后重新选择头像',
         'AUTH_EXPIRED' || 'NEEDS_LOGIN' => '登录已过期，请重新登录后同步',
-        'OFFLINE' || 'TIMEOUT' => '网络异常，头像已保存在本机，稍后自动同步',
+        'NETWORK_UNAVAILABLE' || 'OFFLINE' || 'TIMEOUT' => '云端连接失败，头像已保存在本机',
         _ => '云同步失败（${error.code}），头像已保存在本机',
       };
     }
@@ -768,4 +801,20 @@ class _RemoteAvatarMeta {
   final String? presetId;
   final String? hash;
   final int updatedAt;
+
+  static _RemoteAvatarMeta? fromJson(Object? value) {
+    if (value is! Map) return null;
+    final updatedAt = _avatarUpdatedAt(value['updatedAt']);
+    return switch (value) {
+      {'kind': 'preset', 'presetId': final String id} when id.isNotEmpty =>
+        _RemoteAvatarMeta(kind: 'preset', presetId: id, updatedAt: updatedAt),
+      {'kind': 'custom', 'hash': final String hash} when hash.isNotEmpty =>
+        _RemoteAvatarMeta(kind: 'custom', hash: hash, updatedAt: updatedAt),
+      {'kind': 'none'} => _RemoteAvatarMeta(kind: 'none', updatedAt: updatedAt),
+      _ => null,
+    };
+  }
 }
+
+int _avatarUpdatedAt(Object? value) =>
+    value is num && value.isFinite && value > 0 ? value.toInt() : 0;

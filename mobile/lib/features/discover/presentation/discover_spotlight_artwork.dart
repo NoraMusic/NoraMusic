@@ -6,72 +6,92 @@ import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/fallback_image.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
-/// 精选歌单使用同一封面作为氛围背景和右侧独立封面。
+/// 精选歌单浅色柔和氛围横卡：
+/// 左侧固定 1:1 清晰方图（低清封面不拉伸、不裁切人像），
+/// 背景用极淡的封面模糊光晕融入浅/深色表面，右侧内容区与封面上下对齐。
 class DiscoverSpotlightArtwork extends StatelessWidget {
   const DiscoverSpotlightArtwork({
     super.key,
     required this.image,
     required this.padding,
-    required this.leading,
+    required this.trailing,
+    this.parallaxOffset = 0.0,
     this.onTap,
   });
 
-  static const preferredCoverSize = 112.0;
+  static const preferredCoverSize = 104.0;
 
   final ImageProvider? image;
   final EdgeInsetsGeometry padding;
-  final Widget leading;
+  final Widget trailing;
+  final double parallaxOffset;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
+    final disableMotion = MediaQuery.disableAnimationsOf(context);
+    final effectiveParallax = disableMotion ? 0.0 : parallaxOffset;
+    final coverRadius = BorderRadius.circular(
+      tokens.shape.sm + tokens.space.xxs,
+    );
+
     final content = Padding(
       padding: padding,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final coverSize = math.min(
             preferredCoverSize,
-            constraints.maxWidth * 0.4,
+            math.min(constraints.maxHeight, constraints.maxWidth * 0.36),
           );
-          final radius = BorderRadius.circular(
-            tokens.shape.sm + tokens.space.xxs,
+          final cover = DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: coverRadius,
+              boxShadow: tokens.elevation.raised,
+            ),
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                borderRadius: coverRadius,
+                border: Border.all(color: tokens.colors.hairline),
+              ),
+              child: CoverImage(
+                semanticLabel: '',
+                size: coverSize,
+                image: image,
+                borderRadius: coverRadius,
+              ),
+            ),
           );
           return Row(
-            spacing: tokens.space.lg,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: tokens.space.md + tokens.space.xxs,
             children: [
-              Expanded(child: leading),
-              ExcludeSemantics(
-                child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: radius,
-                    boxShadow: tokens.elevation.raised,
-                  ),
-                  foregroundDecoration: BoxDecoration(
-                    borderRadius: radius,
-                    border: Border.all(
-                      color: tokens.colors.textOnAccent.withValues(alpha: 0.18),
-                    ),
-                  ),
-                  child: CoverImage(
-                    semanticLabel: '',
-                    size: coverSize,
-                    image: image,
-                    borderRadius: radius,
-                  ),
+              Center(
+                child: ExcludeSemantics(
+                  child: effectiveParallax == 0.0
+                      ? cover
+                      : Transform.translate(
+                          offset: Offset(effectiveParallax, 0),
+                          child: cover,
+                        ),
                 ),
               ),
+              Expanded(child: trailing),
             ],
           );
         },
       ),
     );
+
     return Stack(
       fit: StackFit.expand,
       children: [
         IgnorePointer(
           child: ExcludeSemantics(
-            child: RepaintBoundary(child: _SpotlightBackdrop(image: image)),
+            child: RepaintBoundary(
+              child: _SoftAmbientBackdrop(image: image),
+            ),
           ),
         ),
         if (onTap == null)
@@ -90,35 +110,24 @@ class DiscoverSpotlightArtwork extends StatelessWidget {
   }
 }
 
-class _SpotlightBackdrop extends StatelessWidget {
-  const _SpotlightBackdrop({required this.image});
+class _SoftAmbientBackdrop extends StatelessWidget {
+  const _SoftAmbientBackdrop({required this.image});
 
   final ImageProvider? image;
 
-  static const _saturation = 1.4;
-  static const _brightness = 0.62;
-  static const _saturated = _saturation * _brightness;
-  static const _red = 0.213 * (1 - _saturation) * _brightness;
-  static const _green = 0.715 * (1 - _saturation) * _brightness;
-  static const _blue = 0.072 * (1 - _saturation) * _brightness;
-
-  // 增强饱和度并压低亮度，保留透明封面的透明通道。
-  static const _colorFilter = ColorFilter.matrix([
-    _red + _saturated, _green, _blue, 0, 0, // R
-    _red, _green + _saturated, _blue, 0, 0, // G
-    _red, _green, _blue + _saturated, 0, 0, // B
-    0, 0, 0, 1, 0, // A
-  ]);
   static final _blur = ImageFilter.blur(
-    sigmaX: 28,
-    sigmaY: 28,
+    sigmaX: 34,
+    sigmaY: 34,
     tileMode: TileMode.clamp,
   );
 
   @override
   Widget build(BuildContext context) {
-    final colors = NoraThemeTokens.of(context).colors;
-    final dark = colors.scrim.withValues(alpha: 1);
+    final tokens = NoraThemeTokens.of(context);
+    final colors = tokens.colors;
+    final dark = tokens.brightness == Brightness.dark;
+    final surface = colors.surface;
+
     return ClipRect(
       child: Stack(
         fit: StackFit.expand,
@@ -129,34 +138,36 @@ class _SpotlightBackdrop extends StatelessWidget {
                 begin: AlignmentDirectional.topStart,
                 end: AlignmentDirectional.bottomEnd,
                 colors: [
-                  Color.lerp(dark, colors.accent, 0.44)!,
-                  Color.lerp(dark, colors.textSecondary, 0.40)!,
+                  Color.lerp(surface, colors.accent, dark ? 0.14 : 0.06)!,
+                  surface,
                 ],
               ),
             ),
           ),
           if (image != null)
-            ImageFiltered(
-              imageFilter: _blur,
-              child: ColorFiltered(
-                colorFilter: _colorFilter,
+            Opacity(
+              opacity: dark ? 0.24 : 0.15,
+              child: ImageFiltered(
+                imageFilter: _blur,
                 child: Transform.scale(
-                  scale: 1.25,
+                  scale: 1.35,
                   child: FallbackImage(
                     image: image,
+                    fit: BoxFit.cover,
                     placeholder: const SizedBox.shrink(),
                   ),
                 ),
               ),
             ),
+          // 从左到右轻柔过渡到纯表面色，保证右侧深/浅文字高对比度与清透感。
           DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: AlignmentDirectional.centerStart,
                 end: AlignmentDirectional.centerEnd,
                 colors: [
-                  dark.withValues(alpha: 0.45),
-                  dark.withValues(alpha: 0.18),
+                  surface.withValues(alpha: dark ? 0.42 : 0.52),
+                  surface.withValues(alpha: dark ? 0.72 : 0.86),
                 ],
               ),
             ),

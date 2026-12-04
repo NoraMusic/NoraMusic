@@ -1,10 +1,13 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show PictureLayer;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noramusic/features/player/presentation/player_cover_stage.dart';
 import 'package:noramusic/features/player/presentation/vinyl_record.dart';
 import 'package:noramusic/theme/builtin/nora_light_theme.dart';
+
+const _labelKey = ValueKey('vinyl-label');
 
 void main() {
   Widget buildSubject({
@@ -36,7 +39,7 @@ void main() {
                 onTap: onTap,
                 onNext: onNext,
                 onPrevious: onPrevious,
-                child: const ColoredBox(color: Colors.amber),
+                child: const ColoredBox(key: _labelKey, color: Colors.amber),
               ),
             ),
           ),
@@ -46,23 +49,11 @@ void main() {
   }
 
   double readDiscAngle(WidgetTester tester) {
-    final transform = tester.widget<Transform>(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is Transform &&
-            widget.transform.storage[0] != 1.0 ||
-            (widget is Transform &&
-                widget.child is RepaintBoundary &&
-                find
-                    .descendant(
-                      of: find.byWidget(widget),
-                      matching: find.byType(ColoredBox),
-                    )
-                    .evaluate()
-                    .isNotEmpty),
-      ).first,
+    final label = tester.renderObject<RenderBox>(find.byKey(_labelKey));
+    final transform = label.getTransformTo(
+      tester.renderObject(find.byType(VinylRecord)),
     );
-    return math.atan2(transform.transform.storage[1], transform.transform.storage[0]);
+    return math.atan2(transform.entry(1, 0), transform.entry(0, 0));
   }
 
   testWidgets('paused VinylRecord settles cleanly with no active ticker', (
@@ -92,6 +83,10 @@ void main() {
     expect(coastingAngle, isNot(equals(runningAngle)));
 
     await tester.pumpAndSettle();
+    final stoppedAngle = readDiscAngle(tester);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(readDiscAngle(tester), stoppedAngle);
+    expect(tester.binding.transientCallbackCount, 0);
     expect(tester.takeException(), isNull);
   });
 
@@ -109,28 +104,74 @@ void main() {
     expect(angleAfter, closeTo(angleBefore, 0.0001));
   });
 
-  testWidgets('vinyl rotation requests a frame every 50 ms while visible', (
+  testWidgets('vinyl follows display frames and stops when hidden', (
     tester,
   ) async {
-    const almostOneFrame = Duration(milliseconds: 49);
-    const remainder = Duration(milliseconds: 1);
+    const frame60Hz = Duration(microseconds: 16667);
+    const frame120Hz = Duration(microseconds: 8333);
+    const radiansPerMicrosecond =
+        2 * math.pi / (20 * Duration.microsecondsPerSecond);
     await tester.pumpWidget(buildSubject(playing: true));
+    await tester.pump(const Duration(milliseconds: 500));
+
+    final pictures = tester.layers.whereType<PictureLayer>().toList();
+    expect(pictures, isNotEmpty);
     final start = readDiscAngle(tester);
-    await tester.pump(almostOneFrame);
-    expect(readDiscAngle(tester), start);
-    await tester.pump(remainder);
-    expect(readDiscAngle(tester), greaterThan(start));
-    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pump(frame60Hz);
+    final next = readDiscAngle(tester);
+    expect(
+      next - start,
+      closeTo(radiansPerMicrosecond * frame60Hz.inMicroseconds, 0.00001),
+    );
+    await tester.pump(frame120Hz);
+    expect(
+      readDiscAngle(tester) - next,
+      closeTo(radiansPerMicrosecond * frame120Hz.inMicroseconds, 0.00001),
+    );
+    expect(tester.layers.whereType<PictureLayer>(), unorderedEquals(pictures));
 
     await tester.pumpWidget(buildSubject(playing: true, tickerEnabled: false));
     final hidden = readDiscAngle(tester);
     await tester.pump(const Duration(milliseconds: 300));
     expect(readDiscAngle(tester), hidden);
+    expect(tester.binding.transientCallbackCount, 0);
 
     await tester.pumpWidget(buildSubject(playing: true));
-    await tester.pump(almostOneFrame + remainder);
+    await tester.pump(frame60Hz);
     expect(readDiscAngle(tester), greaterThan(hidden));
-    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('backgrounding and system Reduce Motion stop a running spin', (
+    tester,
+  ) async {
+    final binding = tester.binding;
+    final dispatcher = binding.platformDispatcher;
+    addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+    addTearDown(
+      () => binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed),
+    );
+    const wait = Duration(milliseconds: 300);
+
+    await tester.pumpWidget(buildSubject(playing: true));
+    await tester.pump(wait);
+    final beforeBackground = readDiscAngle(tester);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump(wait);
+    expect(readDiscAngle(tester), beforeBackground);
+    expect(binding.transientCallbackCount, 0);
+
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.pump(wait);
+    final resumed = readDiscAngle(tester);
+    expect(resumed, greaterThan(beforeBackground));
+
+    dispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      reduceMotion: true,
+    );
+    await tester.pump(wait);
+    expect(readDiscAngle(tester), resumed);
+    expect(binding.transientCallbackCount, 0);
   });
 
   testWidgets('cover label stops its own animation inside the vinyl', (

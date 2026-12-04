@@ -64,10 +64,16 @@ class RoomTrackView {
 @immutable
 class RoomQueueEntry {
   /// id：播放队列用服务端 roomItemId，审批请求用 requestId。
-  const RoomQueueEntry(this.id, this.track, this.requestedBy);
+  const RoomQueueEntry(
+    this.id,
+    this.track,
+    this.requestedBy, {
+    this.requestedByMe = false,
+  });
   final String id;
   final RoomTrackView track;
   final String requestedBy;
+  final bool requestedByMe;
 }
 
 /// 成员视图：昵称、角色与头像配色。
@@ -738,12 +744,19 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
                     .firstOrNull ??
                 '';
     }
+    final memberNicknames = <String, String>{
+      if (snapshot != null)
+        for (final member in snapshot.members)
+          if (member.nickname != null && member.nickname!.trim().isNotEmpty)
+            member.userId: member.nickname!.trim(),
+    };
     final notification = notificationForRoomEvent(
       event: event,
       roomName: snapshot?.name ?? session.localName ?? '一起听',
       currentUserId: me,
       currentRole: role,
       enabled: true,
+      memberNicknames: memberNicknames,
     );
     if (notification != null) {
       unawaited(const TogetherNotificationService().show(notification));
@@ -876,7 +889,12 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
   void _syncRoom(String roomId) {
     final session = state.sessions[roomId];
     if (session == null) return;
-    final view = buildRoomView(session, _sessionClient.data.account?.id);
+    final account = _sessionClient.data.account;
+    final view = buildRoomView(
+      session,
+      account?.id,
+      myNickname: account?.nickname,
+    );
     if (view == null) return;
     state = RoomHubState(
       rooms: {...state.rooms, roomId: view},
@@ -889,7 +907,11 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
 
   /// 快照 + 会话状态 → 页面视图模型。
   @visibleForTesting
-  static LiveRoom? buildRoomView(RoomSession session, String? myUserId) {
+  static LiveRoom? buildRoomView(
+    RoomSession session,
+    String? myUserId, {
+    String? myNickname,
+  }) {
     final snapshot = session.snapshot;
     final state = session.state;
     if (snapshot == null) {
@@ -918,6 +940,23 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
       );
     }
     final me = myUserId ?? '';
+    final myAccountNickname = myNickname?.trim();
+    final nicknames = <String, String>{
+      if (me.isNotEmpty &&
+          myAccountNickname != null &&
+          myAccountNickname.isNotEmpty)
+        me: myAccountNickname,
+      for (final member in snapshot.members)
+        if (member.nickname != null && member.nickname!.trim().isNotEmpty)
+          member.userId: member.nickname!.trim(),
+    };
+    if (snapshot.ownerNickname != null &&
+        snapshot.ownerNickname!.trim().isNotEmpty) {
+      nicknames.putIfAbsent(
+        snapshot.ownerId,
+        () => snapshot.ownerNickname!.trim(),
+      );
+    }
     final myRole = snapshot.members
         .where((member) => member.userId == me)
         .map((member) => member.role)
@@ -927,7 +966,12 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
     final members = <RoomMemberView>[
       for (final member in snapshot.members)
         RoomMemberView(
-          displayName(member.userId, me),
+          displayName(
+            member.userId,
+            me,
+            nickname: member.nickname,
+            nicknames: nicknames,
+          ),
           userId: member.userId,
           role: roleLabel(member.role),
           color:
@@ -952,7 +996,12 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
       name: snapshot.name,
       isDuo: snapshot.isDuo,
       isOwner: isOwner,
-      owner: displayName(snapshot.ownerId, me),
+      owner: displayName(
+        snapshot.ownerId,
+        me,
+        nickname: snapshot.ownerNickname,
+        nicknames: nicknames,
+      ),
       needApproval: snapshot.songRequestPolicy == 'approval' && !isPrivileged,
       allowInvite: true,
       members: members,
@@ -961,7 +1010,13 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
           RoomQueueEntry(
             item.roomItemId,
             RoomTrackView.fromWire(item.track),
-            displayName(item.requestedBy, me),
+            displayName(
+              item.requestedBy,
+              me,
+              nickname: item.requestedByNickname,
+              nicknames: nicknames,
+            ),
+            requestedByMe: item.requestedBy == me && me.isNotEmpty,
           ),
       ],
       requests: [
@@ -969,7 +1024,13 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
           RoomQueueEntry(
             item.requestId,
             RoomTrackView.fromWire(item.track),
-            displayName(item.requestedBy, me),
+            displayName(
+              item.requestedBy,
+              me,
+              nickname: item.requestedByNickname,
+              nicknames: nicknames,
+            ),
+            requestedByMe: item.requestedBy == me && me.isNotEmpty,
           ),
       ],
       messages: [
@@ -977,7 +1038,12 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
           RoomMessage(
             message.messageId,
             message.text,
-            author: displayName(message.senderId, me),
+            author: displayName(
+              message.senderId,
+              me,
+              nickname: message.senderNickname,
+              nicknames: nicknames,
+            ),
             fromMe: message.senderId == me,
           ),
       ],
@@ -1004,8 +1070,17 @@ class RoomHubNotifier extends Notifier<RoomHubState> {
     _ => '成员',
   };
 
-  /// 服务端只有 userId（账号 id）；自己显示「我」，他人取可读前缀。
-  static String displayName(String userId, String me) {
+  /// 优先展示服务端返回的昵称；缺失时自己显示「我」，他人取可读前缀。
+  static String displayName(
+    String userId,
+    String me, {
+    String? nickname,
+    Map<String, String> nicknames = const {},
+  }) {
+    final direct = nickname?.trim();
+    if (direct != null && direct.isNotEmpty) return direct;
+    final mapped = nicknames[userId]?.trim();
+    if (mapped != null && mapped.isNotEmpty) return mapped;
     if (userId == me && userId.isNotEmpty) return '我';
     if (userId.contains('@')) return userId.split('@').first;
     if (userId.length > 12) return userId.substring(0, 10);

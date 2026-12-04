@@ -17,9 +17,9 @@ import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/library/application/listening_history.dart';
-import 'package:noramusic/features/library/application/offline_library.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
+import 'package:noramusic/features/profile/application/user_avatar_provider.dart';
 import 'package:noramusic/features/profile/presentation/user_avatar_picker_sheet.dart';
 import 'package:noramusic/features/profile/presentation/user_avatar_widget.dart';
 import 'package:noramusic/features/shared/presentation/page_state.dart';
@@ -82,7 +82,7 @@ class ProfilePage extends ConsumerWidget {
   }
 }
 
-/// 轻量化一体头部：左侧为账号头像、昵称、听歌时长与云同步状态，右侧为「一起听」胶囊与设置按钮。
+/// 轻量化一体头部：左侧为账号头像、头像同步状态、昵称和听歌时长，右侧为「一起听」和设置。
 class _ProfileTopHeader extends ConsumerWidget {
   const _ProfileTopHeader();
 
@@ -93,6 +93,9 @@ class _ProfileTopHeader extends ConsumerWidget {
     final colors = tokens.colors;
     final space = tokens.space;
     final cloud = ref.watch(cloudRepositoryProvider);
+    final avatarSync = ref.watch(
+      userAvatarProvider.select((avatar) => avatar.syncState),
+    );
     final listening = ref.watch(
       listeningHistoryProvider.select(
         (entries) => listeningDuration(
@@ -104,11 +107,14 @@ class _ProfileTopHeader extends ConsumerWidget {
     return ListenableBuilder(
       listenable: cloud,
       builder: (context, _) {
-        final account = cloud.loggedIn ? cloud.account : null;
-        final email = account?['email'];
-        final nickname = email is String ? email.split('@').first.trim() : '';
+        final nickname = cloud.displayName;
         final name = nickname.isEmpty ? 'Nora User' : nickname;
         const avatarSize = 44.0;
+        final avatarStatus = userAvatarSyncStatus(
+          avatarSync,
+          tokens,
+          loggedIn: cloud.loggedIn,
+        );
 
         return Row(
           crossAxisAlignment: CrossAxisAlignment.center,
@@ -139,9 +145,7 @@ class _ProfileTopHeader extends ConsumerWidget {
                             bottom: -1,
                             end: -1,
                             child: Tooltip(
-                              message: cloud.loggedIn
-                                  ? '云同步已开启'
-                                  : '未登录云同步',
+                              message: avatarStatus.label,
                               child: DecoratedBox(
                                 decoration: BoxDecoration(
                                   color: colors.surface,
@@ -154,13 +158,9 @@ class _ProfileTopHeader extends ConsumerWidget {
                                   dimension: 17,
                                   child: Center(
                                     child: Icon(
-                                      cloud.loggedIn
-                                          ? Icons.cloud_done_outlined
-                                          : Icons.cloud_off_outlined,
+                                      avatarStatus.icon,
                                       size: 11,
-                                      color: cloud.loggedIn
-                                          ? colors.success
-                                          : colors.textTertiary,
+                                      color: avatarStatus.color,
                                       applyTextScaling: false,
                                     ),
                                   ),
@@ -228,9 +228,7 @@ class _ProfileTopHeader extends ConsumerWidget {
                             SizedBox(width: space.xs),
                             Flexible(
                               child: Text(
-                                cloud.loggedIn
-                                    ? '$listening · 已同步'
-                                    : listening,
+                                listening,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: tokens.typo.label.copyWith(

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/core/logging/app_logger_provider.dart';
@@ -26,10 +27,9 @@ class _PlaybackSessionLifecycleState
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        unawaited(
-          ref.read(playerProvider.notifier).initializePlaybackSession(),
-        );
+      if (mounted &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        _initializeForeground();
       }
     });
   }
@@ -37,6 +37,7 @@ class _PlaybackSessionLifecycleState
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _initializeForeground();
       ref.read(playbackSessionBackupProvider).schedule();
       return;
     }
@@ -67,6 +68,26 @@ class _PlaybackSessionLifecycleState
             (Object error) => logger.record('playback.backup', error),
           ),
     );
+  }
+
+  bool _foregroundInitialized = false;
+
+  void _initializeForeground() {
+    if (_foregroundInitialized) return;
+    _foregroundInitialized = true;
+    unawaited(
+      SystemChrome.setPreferredOrientations(const [
+        DeviceOrientation.portraitUp,
+      ]),
+    );
+    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+    SystemChrome.setSystemUIOverlayStyle(
+      const SystemUiOverlayStyle(
+        systemNavigationBarColor: Color(0x00000000),
+        systemNavigationBarContrastEnforced: false,
+      ),
+    );
+    unawaited(ref.read(playerProvider.notifier).initializePlaybackSession());
   }
 
   @override

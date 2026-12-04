@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
@@ -8,6 +9,7 @@ import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/repositories/music_catalog_repository.dart';
 import 'package:noramusic/domain/services/track_resolver.dart';
 import 'package:noramusic/features/player/application/audio_playback_service.dart';
+import 'package:noramusic/features/player/domain/track_transition.dart';
 
 import 'playback_test_support.dart';
 
@@ -110,6 +112,97 @@ void main() {
       expect(resolver.requested, [AudioQuality.high, AudioQuality.standard]);
     },
   );
+
+  for (final mode in [
+    TrackTransitionMode.fixedThreeSeconds,
+    TrackTransitionMode.adaptive,
+  ]) {
+    test(
+      '${mode.name} starts a loaded local track before stopping its predecessor',
+      () async {
+        final files = await Directory.systemTemp.createTemp(
+          'nora-track-overlap-',
+        );
+        addTearDown(() => files.delete(recursive: true));
+        final remaining = mode == TrackTransitionMode.adaptive
+            ? const Duration(milliseconds: 650)
+            : const Duration(seconds: 3);
+        final outgoing = _RecordingPlayer(
+          audioDuration: const Duration(seconds: 12),
+        );
+        final incoming = _RecordingPlayer(
+          audioDuration: const Duration(seconds: 12),
+        );
+        final analyzed = <bool>[];
+        final audio =
+            NoraAudioHandler(
+                player: outgoing,
+                createStandbyPlayer: () => incoming,
+                edgeAnalyzer: (uri, {required tail}) async {
+                  analyzed.add(tail);
+                  return [
+                    if (!tail) ...List.filled(5, 0.0),
+                    ...List.filled(30, 0.2),
+                  ];
+                },
+              )
+              ..setTrackFadesEnabled(true)
+              ..setTrackTransitionMode(mode);
+        final service = AudioPlaybackService(
+          audio,
+          _Catalog(),
+          resolveLocal: (key) async =>
+              (await File('${files.path}/${key.remoteSongId}.wav')
+                      .writeAsString('audio'))
+                  .uri,
+        );
+        addTearDown(() async {
+          service.dispose();
+          await audio.dispose();
+        });
+        final first = song('first', source: SourceCode.local);
+        final second = song('second', source: SourceCode.local);
+        await service.play(first, offlineOnly: true);
+        outgoing.calls.clear();
+        outgoing.testPosition = outgoing.duration! - remaining;
+        final preparation = (await service.prepareNext(
+          second,
+          offlineOnly: true,
+        ))!;
+        final switched = Completer<void>();
+        await service.prepareTrackTransition(
+          preparation,
+          stillExpected: () => true,
+          requestNext: () {
+            switched.complete(
+              service.playPrepared(second, preparation, offlineOnly: true),
+            );
+          },
+        );
+        await switched.future.timeout(const Duration(seconds: 2));
+        expect(service.currentMediaItem?.id, second.key.toString());
+        expect(incoming.calls, contains(('play second.wav', 0)));
+        expect(outgoing.playing, isTrue);
+        expect(outgoing.calls.where((call) => call.$1 == 'stop'), isEmpty);
+        expect(
+          analyzed,
+          mode == TrackTransitionMode.adaptive ? [true, false] : [],
+        );
+        expect(
+          incoming.seekedTo,
+          mode == TrackTransitionMode.adaptive
+              ? const Duration(milliseconds: 400)
+              : null,
+        );
+
+        await incoming.whenVolume((value) => value > 0 && value < 1);
+        expect(outgoing.volume, lessThan(1));
+        await service.pause();
+        expect(incoming.volume, 1);
+        expect(outgoing.playing, isFalse);
+      },
+    );
+  }
 }
 
 final class _Catalog implements MusicCatalogRepository {
@@ -142,8 +235,11 @@ final class _RecordingResolver implements PlaybackUrlResolver {
 }
 
 final class _RecordingPlayer extends AudioPlayer {
-  _RecordingPlayer() : super(handleInterruptions: false);
+  _RecordingPlayer({this.audioDuration}) : super(handleInterruptions: false);
 
+  final Duration? audioDuration;
+  Duration testPosition = Duration.zero;
+  Duration? seekedTo;
   final calls = <(String, double)>[];
   final _states = StreamController<PlayerState>.broadcast();
   final _volumes = StreamController<double>.broadcast();
@@ -160,6 +256,10 @@ final class _RecordingPlayer extends AudioPlayer {
   ProcessingState get processingState => _state.processingState;
   @override
   double get volume => _volume;
+  @override
+  Duration? get duration => audioDuration;
+  @override
+  Duration get position => testPosition;
 
   Future<double> whenVolume(bool Function(double) matches) =>
       _volumes.stream.firstWhere(matches).timeout(const Duration(seconds: 2));
@@ -180,7 +280,13 @@ final class _RecordingPlayer extends AudioPlayer {
   }) async {
     _trackName = (audioSource as UriAudioSource).uri.pathSegments.last;
     _publish(false, ProcessingState.ready);
-    return null;
+    return audioDuration;
+  }
+
+  @override
+  Future<void> seek(Duration? position, {int? index}) async {
+    seekedTo = position;
+    testPosition = position ?? Duration.zero;
   }
 
   @override

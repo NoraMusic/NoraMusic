@@ -52,6 +52,7 @@ final class NoraFilePlayer: NSObject, FlutterPlugin, FlutterStreamHandler {
   private var timer: Timer?
   private var observer: NSObjectProtocol?
   private var sink: FlutterEventSink?
+  private var secondary: NoraFilePlayer?
   private var foreground = UIApplication.shared.applicationState == .active
 
   override init() {
@@ -72,6 +73,8 @@ final class NoraFilePlayer: NSObject, FlutterPlugin, FlutterStreamHandler {
 
   static func register(with registrar: FlutterPluginRegistrar) {
     let player = NoraFilePlayer()
+    let secondary = NoraFilePlayer()
+    player.secondary = secondary
     let messenger = registrar.messenger()
     for name in ["noramusic/ios_file_player", "noramusic/audio_effects", "noramusic/audio_routes"] {
       let channel = FlutterMethodChannel(name: name, binaryMessenger: messenger)
@@ -79,6 +82,12 @@ final class NoraFilePlayer: NSObject, FlutterPlugin, FlutterStreamHandler {
     }
     FlutterEventChannel(name: "noramusic/ios_file_player_events", binaryMessenger: messenger)
       .setStreamHandler(player)
+    let secondaryChannel = FlutterMethodChannel(
+      name: "noramusic/ios_file_player_secondary", binaryMessenger: messenger)
+    registrar.addMethodCallDelegate(secondary, channel: secondaryChannel)
+    FlutterEventChannel(
+      name: "noramusic/ios_file_player_secondary_events", binaryMessenger: messenger
+    ).setStreamHandler(secondary)
     FlutterEventChannel(name: "noramusic/audio_route_events", binaryMessenger: messenger)
       .setStreamHandler(NoraAudioRouteEvents())
   }
@@ -89,6 +98,7 @@ final class NoraFilePlayer: NSObject, FlutterPlugin, FlutterStreamHandler {
       switch call.method {
       case "apply":
         try apply(arguments)
+        try secondary?.apply(arguments)
         result(["equalizer": true, "balance": true])
         return
       case "current":

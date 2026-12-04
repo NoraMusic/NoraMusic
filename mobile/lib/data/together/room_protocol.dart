@@ -15,18 +15,26 @@ import 'package:noramusic/domain/models/shared_track_snapshot.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 
-/// 房间成员：用户 ID 与角色（owner/admin/member）。
+String? _optionalNickname(Object? value) {
+  if (value is! String) return null;
+  final trimmed = value.trim();
+  return trimmed.isEmpty ? null : trimmed;
+}
+
+/// 房间成员：用户 ID、角色（owner/admin/member）与可选昵称。
 final class RoomMember {
-  /// 以用户 ID 和角色构造成员条目。
-  const RoomMember({required this.userId, required this.role});
+  /// 以用户 ID、角色与可选昵称构造成员条目。
+  const RoomMember({required this.userId, required this.role, this.nickname});
 
   final String userId;
   final String role;
+  final String? nickname;
 
   /// 从服务端 JSON 解析成员。
   factory RoomMember.fromJson(Map<String, dynamic> json) => RoomMember(
     userId: json['userId'] as String,
     role: json['role'] as String,
+    nickname: _optionalNickname(json['nickname']),
   );
 }
 
@@ -128,12 +136,14 @@ final class RoomQueueItem {
     required this.track,
     required this.position,
     required this.requestedBy,
+    this.requestedByNickname,
   });
 
   final String roomItemId;
   final RoomTrack track;
   final int position;
   final String requestedBy;
+  final String? requestedByNickname;
 
   /// 从服务端 JSON 解析队列项。
   factory RoomQueueItem.fromJson(Map<String, dynamic> json) => RoomQueueItem(
@@ -141,6 +151,7 @@ final class RoomQueueItem {
     track: RoomTrack.fromJson(Map<String, dynamic>.from(json['track'] as Map)),
     position: json['position'] as int,
     requestedBy: json['requestedBy'] as String,
+    requestedByNickname: _optionalNickname(json['requestedByNickname']),
   );
 }
 
@@ -151,11 +162,13 @@ final class RoomSongRequest {
     required this.requestId,
     required this.requestedBy,
     required this.track,
+    this.requestedByNickname,
   });
 
   final String requestId;
   final String requestedBy;
   final RoomTrack track;
+  final String? requestedByNickname;
 
   /// 从服务端 JSON 解析点歌请求。
   factory RoomSongRequest.fromJson(Map<String, dynamic> json) =>
@@ -165,6 +178,7 @@ final class RoomSongRequest {
         track: RoomTrack.fromJson(
           Map<String, dynamic>.from(json['track'] as Map),
         ),
+        requestedByNickname: _optionalNickname(json['requestedByNickname']),
       );
 }
 
@@ -175,12 +189,14 @@ final class RoomChatMessage {
     required this.messageId,
     required this.senderId,
     required this.text,
+    this.senderNickname,
     this.createdAt,
   });
 
   final String messageId;
   final String senderId;
   final String text;
+  final String? senderNickname;
   final DateTime? createdAt;
 
   /// 从服务端 JSON 解析聊天消息。
@@ -190,6 +206,7 @@ final class RoomChatMessage {
       messageId: json['messageId'] as String,
       senderId: json['senderId'] as String,
       text: json['text'] as String,
+      senderNickname: _optionalNickname(json['senderNickname']),
       createdAt: createdAt is String ? DateTime.tryParse(createdAt) : null,
     );
   }
@@ -238,6 +255,7 @@ final class RoomSnapshot {
     required this.status,
     required this.joinPolicy,
     required this.ownerId,
+    this.ownerNickname,
     required this.playbackPermission,
     required this.songRequestPolicy,
     required this.version,
@@ -255,6 +273,7 @@ final class RoomSnapshot {
   final String status;
   final String joinPolicy;
   final String ownerId;
+  final String? ownerNickname;
   final String playbackPermission;
   final String songRequestPolicy;
   final int version;
@@ -283,6 +302,7 @@ final class RoomSnapshot {
       status: room['status'] as String? ?? 'active',
       joinPolicy: room['joinPolicy'] as String? ?? 'open',
       ownerId: room['ownerId'] as String,
+      ownerNickname: _optionalNickname(room['ownerNickname']),
       playbackPermission:
           room['playbackPermission'] as String? ?? 'owner_admin',
       songRequestPolicy: room['songRequestPolicy'] as String? ?? 'approval',

@@ -56,11 +56,11 @@ const Map<String, dynamic> _spec = {
   'brightness': 'light',
   // §6.2 —— Apple 简洁浅色液态玻璃色板 + Apple Music 绯红强调。
   'colors': {
-    'canvas': '#F2F3F7',
+    'canvas': '#F7F5F2',
     'canvasElevated': '#FFFFFF',
     'surface': '#FFFFFF',
-    'surfaceVariant': '#EEF1F7',
-    'surfaceSunken': '#E6EAF2',
+    'surfaceVariant': '#F2EFEA',
+    'surfaceSunken': '#EAE6DF',
     'hairline': '#120D0F14',
     'hairlineStrong': '#200D0F14',
     'textPrimary': '#0D0F14',

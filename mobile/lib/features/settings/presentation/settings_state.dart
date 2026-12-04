@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/data/services/system_repository.dart';
 import 'package:noramusic/features/library/application/library_persistence.dart';
+import 'package:noramusic/features/player/domain/track_transition.dart';
 
 /// 应用设置；需要跨会话保留的选项由对应的设置写入本地存储。
 class AppSettings {
@@ -13,6 +14,7 @@ class AppSettings {
     this.homeSwipe = true,
     this.preloadPages = true,
     this.crossfade = true,
+    this.trackTransition = TrackTransitionMode.shortFade,
     this.autoPlayOnStartup = false,
     this.autoSourceSwitchEnabled = true,
     this.skipOnPlaybackFailure = true,
@@ -43,6 +45,9 @@ class AppSettings {
 
   /// 切换歌曲时先淡出当前曲目，再淡入下一首。
   final bool crossfade;
+
+  /// 已准备好的本地音轨在自动切歌时使用的过渡方式。
+  final TrackTransitionMode trackTransition;
 
   /// 本机冷启动时从上次的歌曲开始播放；不随账号同步。
   final bool autoPlayOnStartup;
@@ -91,6 +96,7 @@ class AppSettings {
     bool? homeSwipe,
     bool? preloadPages,
     bool? crossfade,
+    TrackTransitionMode? trackTransition,
     bool? autoPlayOnStartup,
     bool? autoSourceSwitchEnabled,
     bool? skipOnPlaybackFailure,
@@ -111,6 +117,7 @@ class AppSettings {
     homeSwipe: homeSwipe ?? this.homeSwipe,
     preloadPages: preloadPages ?? this.preloadPages,
     crossfade: crossfade ?? this.crossfade,
+    trackTransition: trackTransition ?? this.trackTransition,
     autoPlayOnStartup: autoPlayOnStartup ?? this.autoPlayOnStartup,
     autoSourceSwitchEnabled:
         autoSourceSwitchEnabled ?? this.autoSourceSwitchEnabled,
@@ -142,6 +149,10 @@ class SettingsNotifier extends Notifier<AppSettings> {
     final notifications = store.read('notification-settings');
     return AppSettings(
       crossfade: playback?['crossfade'] != false,
+      trackTransition: TrackTransitionMode.values.firstWhere(
+        (mode) => mode.name == playback?['trackTransition'],
+        orElse: () => TrackTransitionMode.shortFade,
+      ),
       autoPlayOnStartup: playback?['autoPlayOnStartup'] == true,
       autoSourceSwitchEnabled: playback?['autoSourceSwitchEnabled'] != false,
       skipOnPlaybackFailure: playback?['skipOnPlaybackFailure'] != false,
@@ -179,6 +190,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
   /// 开关切歌淡入淡出并保存本机偏好。
   Future<void> setCrossfade(bool v) => _savePlaybackSettings(crossfade: v);
 
+  Future<void> setTrackTransition(TrackTransitionMode mode) =>
+      _savePlaybackSettings(trackTransition: mode);
+
   Future<void> setAutoPlayOnStartup(bool v) =>
       _savePlaybackSettings(autoPlayOnStartup: v);
 
@@ -201,6 +215,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
   /// 保存播放设置分组:防重入,写入确认后才落状态,失败时提示错误。
   Future<void> _savePlaybackSettings({
     bool? crossfade,
+    TrackTransitionMode? trackTransition,
     bool? autoPlayOnStartup,
     bool? autoSourceSwitchEnabled,
     bool? skipOnPlaybackFailure,
@@ -208,6 +223,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
     if (state.savingPlaybackSettings) return;
     final next = state.copyWith(
       crossfade: crossfade,
+      trackTransition: trackTransition,
       autoPlayOnStartup: autoPlayOnStartup,
       autoSourceSwitchEnabled: autoSourceSwitchEnabled,
       skipOnPlaybackFailure: skipOnPlaybackFailure,
@@ -218,6 +234,8 @@ class SettingsNotifier extends Notifier<AppSettings> {
         'playback-settings',
         {
           'crossfade': next.crossfade,
+          if (next.trackTransition != TrackTransitionMode.shortFade)
+            'trackTransition': next.trackTransition.name,
           'autoPlayOnStartup': next.autoPlayOnStartup,
           'autoSourceSwitchEnabled': next.autoSourceSwitchEnabled,
           'skipOnPlaybackFailure': next.skipOnPlaybackFailure,
@@ -226,6 +244,7 @@ class SettingsNotifier extends Notifier<AppSettings> {
       if (ref.mounted) {
         state = state.copyWith(
           crossfade: next.crossfade,
+          trackTransition: next.trackTransition,
           autoPlayOnStartup: next.autoPlayOnStartup,
           autoSourceSwitchEnabled: next.autoSourceSwitchEnabled,
           skipOnPlaybackFailure: next.skipOnPlaybackFailure,

@@ -190,13 +190,13 @@ class AccountSession {
 class AccountSessionNotifier extends Notifier<AccountSession> {
   CloudSessionClient get _client => ref.read(cloudSessionProvider);
 
-  /// 从持久化会话恢复登录态；昵称取邮箱 @ 前的部分。
+  /// 从持久化会话恢复登录态；昵称优先服务端字段，否则取邮箱 @ 前的部分。
   @override
   AccountSession build() {
     final data = _client.data;
     final account = data.account;
     if (account == null || !data.loggedIn) return const AccountSession();
-    final name = account.email.split('@').first;
+    final name = account.displayName;
     return AccountSession(
       loggedIn: true,
       nickname: name,
@@ -209,7 +209,7 @@ class AccountSessionNotifier extends Notifier<AccountSession> {
     if (!_configured) return '请先在「云服务器配置」中连接服务器';
     try {
       final account = await _client.login(email, password);
-      state = _sessionFor(account.email);
+      state = _sessionFor(account.displayName);
       return null;
     } on CloudHttpException catch (error) {
       return describeAuthError(error.code);
@@ -227,7 +227,7 @@ class AccountSessionNotifier extends Notifier<AccountSession> {
     if (!_configured) return '请先在「云服务器配置」中连接服务器';
     try {
       final account = await _client.register(email, password, inviteCode);
-      state = _sessionFor(account.email);
+      state = _sessionFor(account.displayName);
       return null;
     } on CloudHttpException catch (error) {
       return describeAuthError(error.code);
@@ -240,9 +240,9 @@ class AccountSessionNotifier extends Notifier<AccountSession> {
   /// 避免向空地址发请求。
   bool get _configured => _client.data.serverUrl != null;
 
-  /// 由邮箱构造登录成功后的会话（昵称取 @ 前缀，头像用首字占位）。
-  AccountSession _sessionFor(String email) {
-    final name = email.split('@').first;
+  /// 由展示名构造登录成功后的会话（头像用首字占位）。
+  AccountSession _sessionFor(String displayName) {
+    final name = displayName.trim();
     return AccountSession(
       loggedIn: true,
       nickname: name,

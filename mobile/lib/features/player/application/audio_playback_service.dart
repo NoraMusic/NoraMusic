@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:noramusic/features/player/data/audio_file_cache.dart';
@@ -31,6 +32,10 @@ import 'package:noramusic/features/sources/application/source_diagnostics_provid
 import 'package:noramusic/features/sources/application/source_switch_providers.dart';
 import 'package:noramusic/features/settings/application/audio_effects_controller.dart';
 import 'package:noramusic/infrastructure/audio/ios_file_player.dart';
+import 'package:noramusic/infrastructure/audio/track_edge_analyzer.dart';
+import 'package:noramusic/features/player/domain/track_transition.dart';
+
+part 'track_overlap_playback.dart';
 
 const _mediaArtworkHeaders = <String, String>{
   'user-agent':
@@ -69,8 +74,13 @@ final audioPlaybackServiceProvider = Provider<PlaybackService>((ref) {
     () => ref.read(settingsProvider).autoCache,
   );
   ref.listen(
-    settingsProvider.select((settings) => settings.crossfade),
-    (_, enabled) => handler.setTrackFadesEnabled(enabled),
+    settingsProvider.select(
+      (settings) => (settings.crossfade, settings.trackTransition),
+    ),
+    (_, preference) {
+      handler.setTrackFadesEnabled(preference.$1);
+      handler.setTrackTransitionMode(preference.$2);
+    },
     fireImmediately: true,
   );
   final service = AudioPlaybackService(
@@ -413,6 +423,22 @@ final class AudioPlaybackService
     await _load(track, preferred: preferred, offlineOnly: offlineOnly);
   }
 
+  /// 资源就绪后再次确认外部请求仍然有效。
+  Future<void> playWhenReady(
+    Track track, {
+    required Future<bool> Function() canStart,
+    bool offlineOnly = false,
+  }) async {
+    final loading = _load(track, offlineOnly: offlineOnly, prepareOnly: true);
+    final generation = _generation;
+    await loading;
+    if (generation != _generation || _paused || !handler._trackLoaded) return;
+    final allowed = await canStart();
+    if (allowed && generation == _generation && !_paused) {
+      await handler.localPlay();
+    }
+  }
+
   /// 预取下一首曲目的资源而不触碰音频引擎：依次尝试下载文件、缓存、
   /// 音源切换会话与在线解析；期望音质会被用户设置的音质上限压制。
   /// 调用方未提供取消信号时使用临时信号并在结束时取消，避免泄漏。
@@ -421,6 +447,7 @@ final class AudioPlaybackService
     Track track, {
     AudioQuality? preferred,
     CancellationSignal? cancellation,
+    bool offlineOnly = false,
   }) async {
     final signal = cancellation ?? CancellationSignal();
     try {
@@ -455,6 +482,7 @@ final class AudioPlaybackService
         }
       }
 
+      if (offlineOnly && track.key.sourceCode != SourceCode.local) return null;
       final switchCoordinator = _coordinatorFor(track);
       if (switchCoordinator != null) {
         final session = switchCoordinator.session(
@@ -557,12 +585,55 @@ final class AudioPlaybackService
     Track track,
     PlaybackPreparation preparation, {
     bool startPlaying = true,
+    bool offlineOnly = false,
   }) async {
     if (preparation.originalTrack.key != track.key) {
       preparation.release();
       throw ArgumentError('Prepared resource does not belong to this track');
     }
-    await _load(track, startPlaying: startPlaying, prepared: preparation);
+    await _load(
+      track,
+      startPlaying: startPlaying,
+      prepared: preparation,
+      offlineOnly: offlineOnly,
+    );
+  }
+
+  /// 预先加载下一首的本地资源，在合适的曲尾位置请求上层认领。
+  Future<void> prepareTrackTransition(
+    PlaybackPreparation preparation, {
+    required bool Function() stillExpected,
+    required VoidCallback requestNext,
+  }) async {
+    if (!handler._overlap._eligible || !stillExpected()) return;
+    AudioCacheLease? warmed;
+    try {
+      // The ordinary prefetch may have finished writing the full file after it
+      // first handed back an online resource.
+      if (preparation.localUri == null &&
+          preparation.resolvedResource != null) {
+        warmed = await handler.acquireCached(
+          preparation.resourceTrack,
+          preparation.qualityCeiling,
+        );
+        if (warmed?.resourceTrack case final resource?
+            when resource.key != preparation.resourceTrack.key) {
+          return;
+        }
+      }
+      final file = preparation.localUri ?? warmed?.file.uri;
+      if (file == null || !stillExpected()) return;
+      await handler._overlap.prepare(
+        preparation,
+        file,
+        stillExpected,
+        requestNext,
+      );
+    } catch (_) {
+      handler._diagnostic('准备交叉淡化失败');
+    } finally {
+      warmed?.release();
+    }
   }
 
   /// 房间模式：仅加载曲目但不立即开播，等待房间统一播放指令。
@@ -594,7 +665,9 @@ final class AudioPlaybackService
     bool startPlaying = true,
     PlaybackPreparation? prepared,
     bool offlineOnly = false,
+    bool prepareOnly = false,
   }) async {
+    final playNow = startPlaying && !prepareOnly;
     final changingTrack =
         startPlaying && !_room && (handler._trackLoaded || _loading);
     _pending?.cancel();
@@ -613,6 +686,13 @@ final class AudioPlaybackService
             generation: generation,
           );
     try {
+      if (prepared != null &&
+          playNow &&
+          await handler._overlap.promote(prepared, generation, cancellation)) {
+        _publishResource(track, prepared.resourceTrack, generation);
+        return;
+      }
+      if (cancellation.isCancelled) return;
       await handler.localStop(fadeOut: changingTrack);
       if (cancellation.isCancelled) return;
       final mediaTrack = track;
@@ -644,7 +724,7 @@ final class AudioPlaybackService
               downloaded,
               cancellation: cancellation,
               generation: generation,
-              startPlaying: startPlaying,
+              startPlaying: playNow,
               fadeIn: changingTrack,
             )) {
           return;
@@ -671,7 +751,7 @@ final class AudioPlaybackService
                 cached.file.uri,
                 cancellation: cancellation,
                 generation: generation,
-                startPlaying: startPlaying,
+                startPlaying: playNow,
                 fadeIn: changingTrack,
                 cacheLease: cached,
               )) {
@@ -700,7 +780,7 @@ final class AudioPlaybackService
         await _playSession(
           session,
           generation,
-          startPlaying: startPlaying,
+          startPlaying: playNow,
           fadeIn: changingTrack,
           prepared: selected,
         );
@@ -712,7 +792,7 @@ final class AudioPlaybackService
           originalTrack: mediaTrack,
           resolvedResource: selected.resolvedUrl,
           cancellation: cancellation,
-          startPlaying: startPlaying,
+          startPlaying: playNow,
           fadeIn: changingTrack,
           generation: generation,
         );
@@ -753,7 +833,7 @@ final class AudioPlaybackService
         preferred: quality,
         localUri: localUri,
         cancellation: cancellation,
-        startPlaying: startPlaying,
+        startPlaying: playNow,
         fadeIn: changingTrack,
         originalTrack: mediaTrack,
         generation: generation,
@@ -991,6 +1071,7 @@ final class AudioPlaybackService
   /// 释放服务：取消挂起请求、解绑本地控制回调并关闭资源事件流。
   void dispose() {
     _pending?.cancel();
+    handler._overlap.cancelPrepared();
     handler.localControl = null;
     unawaited(_resources.close());
   }
@@ -1009,24 +1090,49 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
 
   /// 本地播放控制回调；非空时系统指令优先委托给 Riverpod 状态控制器。
   Future<void> Function(String, Duration?)? localControl;
+  Future<bool> Function()? restorePlayback;
 
   /// 构造 handler：订阅音频引擎各流，把位置、时长、状态与错误映射为
   /// 对外发布的播放状态与媒体条目。
-  NoraAudioHandler({AudioPlayer? player, bool manageIosSession = false})
-    : _manageIosSession = manageIosSession,
-      _iosFilePlayer = manageIosSession ? IosFilePlayer() : null,
-      _player =
-          player ??
-          AudioPlayer(
-            handleInterruptions: !manageIosSession,
-            handleAudioSessionActivation: !manageIosSession,
-          ) {
+  NoraAudioHandler({
+    AudioPlayer? player,
+    bool manageIosSession = false,
+    this.createStandbyPlayer,
+    this.edgeAnalyzer = analyzeTrackEdge,
+  }) : _manageIosSession = manageIosSession {
+    _primaryLane = _activeLane = _AudioLane(
+      player ?? _newPlayer(),
+      manageIosSession ? IosFilePlayer() : null,
+    );
     _volume = _player.volume;
     ratingStyle.add(RatingStyle.heart);
+    _subscribe(_primaryLane);
+  }
+
+  AudioPlayer _newPlayer() => AudioPlayer(
+    handleInterruptions: !_manageIosSession,
+    handleAudioSessionActivation: !_manageIosSession,
+  );
+
+  _AudioLane _standbyLane() {
+    if (!identical(_activeLane, _primaryLane)) return _primaryLane;
+    if (_secondaryLane case final existing?) return existing;
+    final lane = _secondaryLane = _AudioLane(
+      createStandbyPlayer?.call() ?? _newPlayer(),
+      _manageIosSession ? IosFilePlayer(secondary: true) : null,
+    );
+    _subscribe(lane);
+    return lane;
+  }
+
+  void _subscribe(_AudioLane lane) {
+    final player = lane.player;
+    bool activeStream() => identical(lane, _activeLane) && !_usesIosFilePlayer;
     _subscriptions.addAll([
-      _player.positionStream.listen((position) {
-        if (_usesIosFilePlayer) return;
+      player.positionStream.listen((position) {
+        if (!activeStream()) return;
         _position = position;
+        if (_overlap.armed) _overlap.update();
         final current = _appState;
         final buffered = _player.bufferedPosition;
         if (_playbackError == null &&
@@ -1040,24 +1146,25 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
           );
         }
       }),
-      _player.durationStream.listen((_) {
-        if (_usesIosFilePlayer) return;
+      player.durationStream.listen((_) {
+        if (!activeStream()) return;
         // 使用引擎当前快照，而不是队列里的旧时长。
         if (_trackLoaded) _updateMediaDuration(_player.duration);
         _publishState();
       }),
-      _player.playerStateStream.listen((state) {
-        if (_usesIosFilePlayer) return;
+      player.playerStateStream.listen((state) {
+        if (!activeStream()) return;
         _position = _player.position;
         _onPlayerState(state);
       }),
-      _player.playbackEventStream.listen((_) {
-        if (_usesIosFilePlayer) return;
+      player.playbackEventStream.listen((_) {
+        if (!activeStream()) return;
         _position = _player.position;
         _publishState();
       }),
-      _player.errorStream.listen((error) {
-        if (!_trackLoaded || _usesIosFilePlayer) return;
+      player.errorStream.listen((error) {
+        if (!_trackLoaded || !activeStream()) return;
+        _overlap.cancel();
         if (_manageIosSession) {
           _diagnostic(
             'iOS 流媒体播放出错',
@@ -1074,9 +1181,13 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
           ),
         );
       }),
-      if (_iosFilePlayer case final filePlayer?)
+      if (lane.file case final filePlayer?)
         filePlayer.changes.listen((state) {
-          if (state == null || state.operation != _operation) return;
+          if (state == null ||
+              !identical(lane, _activeLane) ||
+              state.operation != _operation) {
+            return;
+          }
           _position = state.position;
           if (_trackLoaded) _updateMediaDuration(state.duration);
           _onPlayerState(state.player);
@@ -1087,6 +1198,13 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
               unawaited(_handleSessionEvent('routeLost'));
           }
         }),
+      (lane.file?.effectSessions ?? player.androidAudioSessionIdStream).listen((
+        _,
+      ) {
+        if (identical(lane, _activeLane)) {
+          _effectSessionChanges.add(_effectSession);
+        }
+      }),
     ]);
   }
 
@@ -1124,8 +1242,15 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     }
   }
 
-  final AudioPlayer _player;
-  final IosFilePlayer? _iosFilePlayer;
+  late final _AudioLane _primaryLane;
+  late _AudioLane _activeLane;
+  _AudioLane? _secondaryLane;
+  final AudioPlayer Function()? createStandbyPlayer;
+  final Future<List<double>?> Function(Uri, {required bool tail}) edgeAnalyzer;
+  late final _TrackOverlap _overlap = _TrackOverlap(this);
+  Uri? _loadedLocalFile;
+  AudioPlayer get _player => _activeLane.player;
+  IosFilePlayer? get _iosFilePlayer => _activeLane.file;
   bool get _usesIosFilePlayer => _iosFilePlayer?.active == true;
   IosFileState? get _iosFileState => _iosFilePlayer?.state;
   bool get _playing => _iosFileState?.player.playing ?? _player.playing;
@@ -1178,8 +1303,18 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   }
 
   /// 当前能应用音效的播放会话。
-  Stream<int?> get audioSessionIds =>
-      _iosFilePlayer?.effectSessions ?? _player.androidAudioSessionIdStream;
+  int? get _effectSession => _manageIosSession
+      ? _iosFileState?.operation
+      : _player.androidAudioSessionId;
+  final _effectSessionChanges = StreamController<int?>.broadcast();
+  Stream<int?> get audioSessionIds => Stream<int?>.multi((listener) {
+    listener.add(_effectSession);
+    final subscription = _effectSessionChanges.stream.listen(
+      listener.add,
+      onDone: listener.close,
+    );
+    listener.onCancel = subscription.cancel;
+  }, isBroadcast: true).distinct();
   final _subscriptions = <StreamSubscription<Object?>>[];
   PlaybackUrlResolver? _resolver;
   Future<Uri?> Function(SongKey)? resolveLocalArtwork;
@@ -1447,6 +1582,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     final operation = _operation;
     final intent = _playIntent;
     _cancelTrackFades();
+    _overlap.cancel();
     try {
       await (_usesIosFilePlayer ? _iosFilePlayer!.pause() : _player.pause());
     } finally {
@@ -1457,10 +1593,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   }
 
   Future<void> _stopEngines(int operation) async {
-    await Future.wait([
-      if (_iosFilePlayer case final filePlayer?) filePlayer.stop(operation),
-      _player.stop(),
-    ]);
+    await _activeLane.stop(operation);
   }
 
   /// 加载并播放曲目标资源：优先使用本地 URI（下载或缓存文件），
@@ -1485,6 +1618,8 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     }
     final operation = ++_operation;
     _cancelTrackFades();
+    _overlap.cancel();
+    _loadedLocalFile = null;
     _interruptedOperation = null;
     _wantsIosPlayback = false;
     _iosFileRestart = null;
@@ -1560,21 +1695,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     _position = Duration.zero;
     final original = originalTrack ?? track;
     final cover = track.coverUrl ?? original.coverUrl;
-    final item = MediaItem(
-      id: original.key.toString(),
-      title: original.title,
-      artist: original.artists.map((artist) => artist.name).join(' / '),
-      album: original.album?.title,
-      duration: track.duration,
-      artUri: cover,
-      artHeaders: cover == null ? null : _mediaArtworkHeaders,
-      rating: Rating.newHeartRating(_favorite),
-      extras: {
-        'resourceKey': track.key.toString(),
-        'playbackGeneration': ?generation,
-      },
-    );
-    mediaItem.add(item);
+    mediaItem.add(_trackItem(track, original, generation));
     if (_manageIosSession) {
       unawaited(
         _publishIosArtwork(
@@ -1710,6 +1831,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
         }
       }
       if (operation != _operation) return;
+      _loadedLocalFile = localUri;
       _trackLoaded = true;
       _updateMediaDuration(duration ?? _player.duration);
       if (_manageIosSession &&
@@ -1735,6 +1857,24 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
         rethrow;
       }
     }
+  }
+
+  MediaItem _trackItem(Track track, Track original, int? generation) {
+    final cover = track.coverUrl ?? original.coverUrl;
+    return MediaItem(
+      id: original.key.toString(),
+      title: original.title,
+      artist: original.artists.map((artist) => artist.name).join(' / '),
+      album: original.album?.title,
+      duration: track.duration,
+      artUri: cover,
+      artHeaders: cover == null ? null : _mediaArtworkHeaders,
+      rating: Rating.newHeartRating(_favorite),
+      extras: {
+        'resourceKey': track.key.toString(),
+        'playbackGeneration': ?generation,
+      },
+    );
   }
 
   void _updateMediaArtwork(Track track, int generation) {
@@ -1838,6 +1978,12 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       await room('room.play', null);
       return;
     }
+    if (_playing) return;
+    final restore = restorePlayback;
+    if (!_trackLoaded && restore != null) {
+      await restore();
+      return;
+    }
     final control = localControl;
     if (control != null) {
       await control('play', null);
@@ -1900,17 +2046,23 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   Future<void> localSeek(Duration position) async {
     final operation = _operation;
     _cancelTrackFades();
-    await _setFadeGain(1);
-    if (operation != _operation) return;
-    if (_usesIosFilePlayer) {
-      await _iosFilePlayer!.seek(position);
-    } else {
-      await _player.seek(position);
+    _overlap.timelineChanging = true;
+    _overlap.finishTail();
+    try {
+      await _setFadeGain(1);
+      if (operation != _operation) return;
+      if (_usesIosFilePlayer) {
+        await _iosFilePlayer!.seek(position);
+      } else {
+        await _player.seek(position);
+      }
+      if (operation != _operation) return;
+      _cancelTrackEndTimer();
+      _position = _iosFileState?.position ?? _player.position;
+    } finally {
+      _overlap.timelineChanging = false;
+      if (operation == _operation) _publishState(forceSystem: true);
     }
-    if (operation != _operation) return;
-    _cancelTrackEndTimer();
-    _position = _iosFileState?.position ?? _player.position;
-    _publishState(forceSystem: true);
   }
 
   /// 媒体会话“停止”指令：优先委托本地状态控制器。
@@ -1995,6 +2147,8 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
         fadeOut && _trackFadesEnabled && _trackLoaded && _readyAndPlaying;
     final operation = ++_operation;
     _cancelTrackFades();
+    _overlap.cancel();
+    _loadedLocalFile = null;
     _playIntent++;
     _interruptedOperation = null;
     _wantsIosPlayback = false;
@@ -2038,6 +2192,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     await _player.setSpeed(speed);
     _position = _iosFileState?.position ?? _player.position;
     _cancelTrackEndTimer();
+    _overlap.cancelTimer();
     _publishState();
   }
 
@@ -2057,6 +2212,15 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   int _fadeRevision = 0;
   double _fadeGain = 1;
   late double _volume;
+  TrackTransitionMode _transitionMode = TrackTransitionMode.shortFade;
+
+  /// 更换自动过渡方式，正在播放的曲目可以重新准备下一首。
+  void setTrackTransitionMode(TrackTransitionMode mode) {
+    if (_transitionMode == mode) return;
+    _transitionMode = mode;
+    _overlap.cancelPrepared();
+    _updateTrackFades();
+  }
 
   /// 立即应用淡入淡出的本机偏好。
   void setTrackFadesEnabled(bool enabled) {
@@ -2066,15 +2230,16 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       _updateTrackFades();
     } else {
       _cancelTrackFades();
+      _overlap.cancel();
       if (_trackLoaded) unawaited(_setFadeGain(1));
     }
   }
 
   Future<void> _applyVolume() async {
-    final volume = _volume * _fadeGain;
     await Future.wait([
-      _player.setVolume(volume),
-      if (_iosFilePlayer case final filePlayer?) filePlayer.setVolume(volume),
+      _activeLane.setVolume(_volume * _fadeGain),
+      if (_overlap.tail case final tail?)
+        tail.lane.setVolume(_volume * tail.gain),
     ]);
   }
 
@@ -2120,6 +2285,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   }
 
   void _updateTrackFades() {
+    _overlap.update();
     if (!_trackLoaded || !_trackFadesEnabled || roomControl != null) return;
     if (!_readyAndPlaying) {
       _cancelTrackEndTimer();
@@ -2133,7 +2299,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       _fadeInWhenReady = false;
       unawaited(_rampFadeGain(1, _fadeInDuration));
     }
-    if (_trackEndTimer != null || _fadingAtEnd) return;
+    if (_overlap.armed || _trackEndTimer != null || _fadingAtEnd) return;
     final remaining = _timeToTrackEnd(
       _iosFileState?.position ?? _player.position,
     );
@@ -2292,8 +2458,10 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     for (final subscription in _subscriptions) {
       await subscription.cancel();
     }
-    await _player.dispose();
-    await _iosFilePlayer?.dispose(_operation);
+    await _overlap.dispose();
+    await _primaryLane.dispose(_operation);
+    await _secondaryLane?.dispose(_operation);
+    await _effectSessionChanges.close();
     await _appStates.close();
     await _engineEvents.close();
     await _releaseCache();

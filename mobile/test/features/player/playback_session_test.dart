@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:audio_service/audio_service.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -29,7 +30,7 @@ void main() {
     persistence = LibraryPersistence();
     cloud = FakeCloud();
     await cloud.ready;
-    audio = FakePlayback();
+    audio = _IdleUntilLoadedPlayback();
     container = ProviderContainer(
       overrides: [
         libraryPersistenceProvider.overrideWithValue(persistence),
@@ -133,6 +134,32 @@ void main() {
     });
   }
 
+  test('simultaneous external Play commands load the saved song once', () async {
+    await persistence.write(PlaybackSessionStore.documentId, session(songs).toJson());
+    await persistence.write('playback-settings', {'autoPlayOnStartup': true});
+    final player = container.read(playerProvider.notifier);
+
+    final responses = await Future.wait([
+      player.resumeFromExternal(),
+      player.resumeFromExternal(canStart: () async => true),
+    ]);
+    await player.initializePlaybackSession();
+
+    expect(responses, [true, true]);
+    expect(audio.played.map((track) => track.key), [songs[1].key]);
+    expect(container.read(playerProvider).mode, PlaybackMode.shuffle);
+  });
+
+  test('an external request with a lost output leaves the queue paused', () async {
+    await persistence.write(PlaybackSessionStore.documentId, session(songs).toJson());
+    final player = container.read(playerProvider.notifier);
+
+    expect(await player.resumeFromExternal(canStart: () async => false), isFalse);
+    expect(audio.played, isEmpty);
+    expect(container.read(playerProvider).catalogTrack?.key, songs[1].key);
+    expect(container.read(playerProvider).isPlaying, isFalse);
+  });
+
   test(
     'writes queue changes immediately and survives a fresh database instance',
     () async {
@@ -208,4 +235,10 @@ void main() {
       expect(container.read(playerProvider).queue, isEmpty);
     },
   );
+}
+
+class _IdleUntilLoadedPlayback extends FakePlayback {
+  @override
+  PlaybackState get currentPlaybackState =>
+      played.isEmpty ? PlaybackState() : super.currentPlaybackState;
 }

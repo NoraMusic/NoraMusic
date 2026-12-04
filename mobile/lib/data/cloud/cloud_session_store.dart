@@ -3,29 +3,47 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
-/// 已登录云账号的基础资料（ID、邮箱、角色）。
+/// 已登录云账号的基础资料（ID、邮箱、角色、可选昵称）。
 class CloudAccountInfo {
-  /// 以账号 ID、邮箱与角色构造不可变资料。
+  /// 以账号 ID、邮箱、角色与可选昵称构造不可变资料。
   const CloudAccountInfo({
     required this.id,
     required this.email,
     required this.role,
+    this.nickname,
   });
 
   final String id;
   final String email;
   final String role;
+  final String? nickname;
+
+  /// 用于展示的昵称：优先服务端 nickname，缺失或空白时回退邮箱前缀。
+  String get displayName {
+    final trimmed = nickname?.trim() ?? '';
+    if (trimmed.isNotEmpty) return trimmed;
+    return email.split('@').first;
+  }
 
   /// 从云接口返回的 JSON 构造账号资料。
-  factory CloudAccountInfo.fromJson(Map<String, dynamic> json) =>
-      CloudAccountInfo(
-        id: json['id'] as String,
-        email: json['email'] as String,
-        role: json['role'] as String,
-      );
+  factory CloudAccountInfo.fromJson(Map<String, dynamic> json) {
+    final rawNickname = json['nickname'];
+    final trimmed = rawNickname is String ? rawNickname.trim() : '';
+    return CloudAccountInfo(
+      id: json['id'] as String,
+      email: json['email'] as String,
+      role: json['role'] as String,
+      nickname: trimmed.isEmpty ? null : trimmed,
+    );
+  }
 
   /// 序列化为本地存储用的 JSON。
-  Map<String, dynamic> toJson() => {'id': id, 'email': email, 'role': role};
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'email': email,
+    'role': role,
+    if (nickname != null && nickname!.isNotEmpty) 'nickname': nickname,
+  };
 }
 
 /// 云服务会话：服务器地址、账号与访问/刷新令牌及过期时间。

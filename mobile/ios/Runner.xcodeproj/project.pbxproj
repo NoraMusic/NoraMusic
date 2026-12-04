@@ -20,6 +20,7 @@
 		6B02C23230AB001900000106 /* NoraLxHTTP.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B02C23230AB001900000006 /* NoraLxHTTP.swift */; };
 		6B02C23230AB001900000107 /* NoraLxCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B02C23230AB001900000007 /* NoraLxCrypto.swift */; };
 		6B02C23230AB001900000108 /* QuickJS-LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = 6B02C23230AB001900000008 /* QuickJS-LICENSE */; };
+		6B02C23230AB001900000109 /* NoraPlaybackShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B02C23230AB001900000009 /* NoraPlaybackShortcuts.swift */; };
 		6B02C23230AB001900000202 /* NoraQuickJS in Frameworks */ = {isa = PBXBuildFile; productRef = 6B02C23230AB001900000201 /* NoraQuickJS */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */; };
@@ -68,6 +69,7 @@
 		6B02C23230AB001900000006 /* NoraLxHTTP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoraLxHTTP.swift; sourceTree = "<group>"; };
 		6B02C23230AB001900000007 /* NoraLxCrypto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoraLxCrypto.swift; sourceTree = "<group>"; };
 		6B02C23230AB001900000008 /* QuickJS-LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; name = "QuickJS-LICENSE"; path = Packages/NoraQuickJS/LICENSE; sourceTree = SOURCE_ROOT; };
+		6B02C23230AB001900000009 /* NoraPlaybackShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoraPlaybackShortcuts.swift; sourceTree = "<group>"; };
 		74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
@@ -154,6 +156,7 @@
 				6B02C23230AB001900000005 /* NoraLxRuntime.swift */,
 				6B02C23230AB001900000006 /* NoraLxHTTP.swift */,
 				6B02C23230AB001900000007 /* NoraLxCrypto.swift */,
+				6B02C23230AB001900000009 /* NoraPlaybackShortcuts.swift */,
 				6B02C23230AB001900000008 /* QuickJS-LICENSE */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
@@ -328,6 +331,7 @@
 				6B02C23230AB001900000105 /* NoraLxRuntime.swift in Sources */,
 				6B02C23230AB001900000106 /* NoraLxHTTP.swift in Sources */,
 				6B02C23230AB001900000107 /* NoraLxCrypto.swift in Sources */,
+				6B02C23230AB001900000109 /* NoraPlaybackShortcuts.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

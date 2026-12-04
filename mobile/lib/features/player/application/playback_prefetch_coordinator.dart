@@ -193,6 +193,18 @@ final class PlaybackPrefetchCoordinator {
     return null;
   }
 
+  /// 查看自动续播会选中的就绪资源，保留游标和租约供实际切歌时认领。
+  PlaybackPreparation? peekPreparedNext({required bool skipFailed}) {
+    final active = _plan;
+    if (active == null) return null;
+    for (var index = active.cursor; index < active.candidates.length; index++) {
+      final key = active.candidates[index].key.toString();
+      if (skipFailed && active.failed.contains(key)) continue;
+      return active.ready[key];
+    }
+    return null;
+  }
+
   /// 取出指定曲目已就绪的准备结果;命中时把游标推进到该曲之后。
   PlaybackPreparation? takePreparedFor(Track track) {
     final active = _plan;

@@ -5,6 +5,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -16,11 +17,18 @@ import kotlin.math.max
 class AudioCachePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     private var channel: MethodChannel? = null
     private var cacheRoot: File? = null
+    private var audioRoots = emptyList<File>()
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         cacheRoot = File(binding.applicationContext.cacheDir, "NoraMusic/audio-cache").canonicalFile
+        val documents = binding.applicationContext.getDir("flutter", 0)
+        audioRoots = listOfNotNull(
+            cacheRoot,
+            File(documents, "NoraMusic/imports").canonicalFile,
+            File(documents, "NoraMusic/downloads").canonicalFile,
+        )
         channel = MethodChannel(binding.binaryMessenger, "noramusic/audio_cache").also {
             it.setMethodCallHandler(this)
         }
@@ -29,12 +37,28 @@ class AudioCachePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         channel?.setMethodCallHandler(null)
         channel = null
         cacheRoot = null
+        audioRoots = emptyList()
         worker.shutdownNow()
     }
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         if (call.method == "availableBytes") {
             val volume = cacheRoot?.parentFile?.parentFile
             result.success(volume?.takeIf { it.isDirectory }?.usableSpace)
+            return
+        }
+        if (call.method == "analyzeEdge") {
+            val roots = audioRoots
+            val deadline = SystemClock.elapsedRealtime() + 4500
+            worker.execute {
+                val levels = runCatching {
+                    val file = File(requireNotNull(call.argument<String>("path"))).canonicalFile
+                    require(file.isFile && roots.any { file.path.startsWith(it.path + File.separator) })
+                    val window = requireNotNull(call.argument<Int>("windowMs")).coerceIn(100, 12000)
+                    val frame = requireNotNull(call.argument<Int>("frameMs")).coerceIn(50, 500)
+                    TrackEdgeAnalyzer.read(file, call.argument<Boolean>("tail") == true, window, frame, deadline)
+                }.getOrNull()
+                main.post { result.success(levels) }
+            }
             return
         }
         if (call.method != "validate") { result.notImplemented(); return }

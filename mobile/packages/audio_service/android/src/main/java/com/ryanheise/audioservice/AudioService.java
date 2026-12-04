@@ -14,6 +14,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.IBinder;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.os.PowerManager;
@@ -25,7 +26,9 @@ import android.support.v4.media.session.MediaControllerCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
 import android.util.LruCache;
+import android.util.Log;
 import android.util.Size;
+import android.util.SparseArray;
 import android.view.KeyEvent;
 
 import androidx.annotation.RequiresApi;
@@ -60,6 +63,11 @@ public class AudioService extends MediaBrowserServiceCompat {
     private static final String SHARED_PREFERENCES_NAME = "audio_service_preferences";
 
     private static final int NOTIFICATION_ID = 1124;
+    private static final String ACTION_PREPARE_PLAYBACK = "com.ryanheise.audioservice.PREPARE_PLAYBACK";
+    private static final String EXTRA_PLAYBACK_REQUEST = "playback_request";
+    private static final long PLAYBACK_PREPARATION_TIMEOUT_MS = 45_000;
+    private static final SparseArray<Runnable> playbackRequests = new SparseArray<>();
+    private static int nextPlaybackRequest;
     private static final int REQUEST_CONTENT_INTENT = 1000;
     public static final String NOTIFICATION_CLICK_ACTION = "com.ryanheise.audioservice.NOTIFICATION_CLICK";
     public static final String CUSTOM_ACTION_STOP = "com.ryanheise.audioservice.action.STOP";
@@ -108,6 +116,27 @@ public class AudioService extends MediaBrowserServiceCompat {
 
     public static void init(ServiceListener listener) {
         AudioService.listener = listener;
+        if (instance != null && instance.pendingPlay) {
+            instance.pendingPlay = false;
+            listener.onPlay();
+        }
+    }
+
+    /** Start the existing media service while an external event can grant a foreground start. */
+    public static boolean startForPlayback(Context context, Runnable onReady) {
+        final int request = ++nextPlaybackRequest;
+        playbackRequests.put(request, onReady);
+        final Intent intent = new Intent(context, AudioService.class)
+                .setAction(ACTION_PREPARE_PLAYBACK)
+                .putExtra(EXTRA_PLAYBACK_REQUEST, request);
+        try {
+            ContextCompat.startForegroundService(context, intent);
+            return true;
+        } catch (IllegalStateException | SecurityException error) {
+            playbackRequests.remove(request);
+            Log.w("AudioService", "Foreground playback start was rejected", error);
+            return false;
+        }
     }
 
     public static int toKeyCode(long action) {
@@ -282,7 +311,21 @@ public class AudioService extends MediaBrowserServiceCompat {
     private int repeatMode;
     private int shuffleMode;
     private boolean notificationCreated;
+    private boolean foreground;
+    private boolean started;
+    private boolean preparingPlayback;
+    private boolean pendingPlay;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable expirePreparation = () -> {
+        if (!preparingPlayback) return;
+        preparingPlayback = false;
+        pendingPlay = false;
+        ServiceCompat.stopForeground(this, STOP_FOREGROUND_REMOVE);
+        foreground = false;
+        notificationCreated = false;
+        started = false;
+        stopSelf();
+    };
     private VolumeProviderCompat volumeProvider;
 
     public AudioProcessingState getProcessingState() {
@@ -342,24 +385,57 @@ public class AudioService extends MediaBrowserServiceCompat {
             }
         };
 
-        flutterEngine = AudioServicePlugin.getFlutterEngine(this);
-        System.out.println("flutterEngine warmed up");
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        initializeFlutterEngine();
+        return super.onBind(intent);
     }
 
     @Override
     public int onStartCommand(final Intent intent, int flags, int startId) {
-        MediaButtonReceiver.handleIntent(mediaSession, intent);
+        started = true;
+        if (intent != null && ACTION_PREPARE_PLAYBACK.equals(intent.getAction())) {
+            final int request = intent.getIntExtra(EXTRA_PLAYBACK_REQUEST, -1);
+            final Runnable callback = playbackRequests.get(request);
+            playbackRequests.remove(request);
+            if (callback != null) {
+                if (prepareForPlayback()) {
+                    initializeFlutterEngine();
+                    callback.run();
+                } else if (!playing) {
+                    started = false;
+                    stopSelf(startId);
+                }
+            }
+        } else {
+            initializeFlutterEngine();
+            MediaButtonReceiver.handleIntent(mediaSession, intent);
+        }
         return START_NOT_STICKY;
+    }
+
+    private void initializeFlutterEngine() {
+        if (instance == this && flutterEngine == null) {
+            flutterEngine = AudioServicePlugin.getFlutterEngine(this);
+        }
+    }
+
+    static void dispatchPlayRequest() {
+        if (instance != null) instance.mediaSessionCallback.onPlay();
     }
 
     public void stop() {
         deactivateMediaSession();
+        started = false;
         stopSelf();
     }
 
     @Override
     public void onDestroy() {
         super.onDestroy();
+        handler.removeCallbacksAndMessages(null);
         if (listener != null) {
             listener.onDestroy();
             listener = null;
@@ -562,7 +638,8 @@ public class AudioService extends MediaBrowserServiceCompat {
             exitPlayingState();
         }
 
-        if (oldProcessingState != AudioProcessingState.idle && processingState == AudioProcessingState.idle) {
+        if (!preparingPlayback && oldProcessingState != AudioProcessingState.idle
+                && processingState == AudioProcessingState.idle) {
             // TODO: Handle completed state as well?
             stop();
         } else if (processingState != AudioProcessingState.idle && notificationChanged) {
@@ -705,7 +782,11 @@ public class AudioService extends MediaBrowserServiceCompat {
     }
 
     private void enterPlayingState() {
-        ContextCompat.startForegroundService(this, new Intent(AudioService.this, AudioService.class));
+        if (!started) {
+            ContextCompat.startForegroundService(this, new Intent(AudioService.this, AudioService.class));
+        }
+        preparingPlayback = false;
+        handler.removeCallbacks(expirePreparation);
         if (!mediaSession.isActive())
             mediaSession.setActive(true);
 
@@ -718,11 +799,30 @@ public class AudioService extends MediaBrowserServiceCompat {
         releaseWakeLock();
         if (config.androidStopForegroundOnPause) {
             ServiceCompat.stopForeground(this, STOP_FOREGROUND_DETACH);
+            foreground = false;
+        }
+    }
+
+    private boolean prepareForPlayback() {
+        if (foreground) return true;
+        try {
+            if (!started) {
+                ContextCompat.startForegroundService(this, new Intent(this, AudioService.class));
+            }
+            mediaSession.setSessionActivity(contentIntent);
+            internalStartForeground();
+            preparingPlayback = true;
+            handler.postDelayed(expirePreparation, PLAYBACK_PREPARATION_TIMEOUT_MS);
+            return true;
+        } catch (IllegalStateException | SecurityException error) {
+            Log.w("AudioService", "Could not prepare foreground playback", error);
+            return false;
         }
     }
 
     private void internalStartForeground() {
         startForeground(NOTIFICATION_ID, buildNotification());
+        foreground = true;
         notificationCreated = true;
     }
 
@@ -916,8 +1016,12 @@ public class AudioService extends MediaBrowserServiceCompat {
 
         @Override
         public void onPlay() {
-            if (listener == null) return;
-            listener.onPlay();
+            prepareForPlayback();
+            if (listener == null) {
+                pendingPlay = true;
+            } else {
+                listener.onPlay();
+            }
         }
 
         @Override
@@ -940,16 +1044,18 @@ public class AudioService extends MediaBrowserServiceCompat {
 
         @Override
         public boolean onMediaButtonEvent(Intent mediaButtonEvent) {
-            if (listener == null) return false;
             // TODO: use typesafe version once SDK 33 is released.
             @SuppressWarnings("deprecation")
-            final KeyEvent event = (KeyEvent)mediaButtonEvent.getExtras().getParcelable(Intent.EXTRA_KEY_EVENT);
-            if (event.getAction() == KeyEvent.ACTION_DOWN) {
+            final KeyEvent event = mediaButtonEvent.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
+            if (event == null) return false;
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
                 switch (event.getKeyCode()) {
                 case KEYCODE_BYPASS_PLAY:
+                case KeyEvent.KEYCODE_MEDIA_PLAY:
                     onPlay();
                     break;
                 case KEYCODE_BYPASS_PAUSE:
+                case KeyEvent.KEYCODE_MEDIA_PAUSE:
                     onPause();
                     break;
                 case KeyEvent.KEYCODE_MEDIA_STOP:
@@ -961,22 +1067,14 @@ public class AudioService extends MediaBrowserServiceCompat {
                 case KeyEvent.KEYCODE_MEDIA_REWIND:
                     onRewind();
                     break;
-                // Android unfortunately reroutes media button clicks to
-                // KEYCODE_MEDIA_PLAY/PAUSE instead of the expected KEYCODE_HEADSETHOOK
-                // or KEYCODE_MEDIA_PLAY_PAUSE. As a result, we can't genuinely tell if
-                // onMediaButtonEvent was called because a media button was actually
-                // pressed or because a PLAY/PAUSE action was pressed instead! To get
-                // around this, we make PLAY and PAUSE actions use different keycodes:
-                // KEYCODE_BYPASS_PLAY/PAUSE. Now if we get KEYCODE_MEDIA_PLAY/PUASE
-                // we know it is actually a media button press.
-                case KeyEvent.KEYCODE_MEDIA_NEXT:
-                case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
-                case KeyEvent.KEYCODE_MEDIA_PLAY:
-                case KeyEvent.KEYCODE_MEDIA_PAUSE:
-                    // These are the "genuine" media button click events
                 case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
                 case KeyEvent.KEYCODE_HEADSETHOOK:
-                    listener.onClick(eventToButton(event));
+                    if (playing) onPause();
+                    else onPlay();
+                    break;
+                case KeyEvent.KEYCODE_MEDIA_NEXT:
+                case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
+                    if (listener != null) listener.onClick(eventToButton(event));
                     break;
                 }
             }
@@ -999,6 +1097,7 @@ public class AudioService extends MediaBrowserServiceCompat {
 
         @Override
         public void onPause() {
+            pendingPlay = false;
             if (listener == null) return;
             listener.onPause();
         }

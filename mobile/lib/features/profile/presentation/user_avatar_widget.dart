@@ -6,6 +6,49 @@ import 'package:noramusic/features/profile/application/user_avatar_presets.dart'
 import 'package:noramusic/features/profile/application/user_avatar_provider.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
+/// 个人页角标和头像选择面板共用的同步状态提示。
+({IconData icon, Color color, String label}) userAvatarSyncStatus(
+  UserAvatarSyncState state,
+  NoraThemeTokens tokens, {
+  required bool loggedIn,
+}) {
+  final colors = tokens.colors;
+  if (!loggedIn) {
+    return (
+      icon: Icons.cloud_off_outlined,
+      color: colors.textSecondary,
+      label: '仅本机保存，登录后可同步',
+    );
+  }
+  return switch (state) {
+    UserAvatarSyncState.synced => (
+      icon: Icons.cloud_done_outlined,
+      color: colors.success,
+      label: '已同步至云端',
+    ),
+    UserAvatarSyncState.syncing => (
+      icon: Icons.cloud_upload_outlined,
+      color: colors.accent,
+      label: '正在同步…',
+    ),
+    UserAvatarSyncState.pendingUpload => (
+      icon: Icons.cloud_queue_outlined,
+      color: colors.warning,
+      label: '头像待同步',
+    ),
+    UserAvatarSyncState.error => (
+      icon: Icons.cloud_off_outlined,
+      color: colors.danger,
+      label: '头像同步失败',
+    ),
+    UserAvatarSyncState.localOnly => (
+      icon: Icons.auto_awesome_outlined,
+      color: colors.textSecondary,
+      label: '使用默认头像',
+    ),
+  };
+}
+
 /// 展示当前用户的圆形头像：优先渲染已上传的自定义图片，
 /// 否则渲染已选或系统随机分配的内置矢量头像。
 class UserAvatarWidget extends ConsumerWidget {

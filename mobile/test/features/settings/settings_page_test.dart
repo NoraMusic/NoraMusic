@@ -14,6 +14,7 @@ import 'package:noramusic/features/library/application/library_persistence.dart'
 import 'package:noramusic/features/player/application/audio_cache_providers.dart';
 import 'package:noramusic/features/player/data/audio_file_cache.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
+import 'package:noramusic/features/player/domain/track_transition.dart';
 import 'package:noramusic/features/player/presentation/global_player_bar.dart';
 import 'package:noramusic/features/player/presentation/player_bottom_controls.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
@@ -91,7 +92,50 @@ void main() {
       '/settings/effects',
     );
     expect(searchSettings('淡入淡出', onIOS: true).single.route, '/settings');
+    expect(searchSettings('智能过渡', onIOS: true).single.route, '/settings');
   });
+
+  for (final (size, dark) in [
+    (const Size(375, 667), false),
+    (const Size(667, 375), true),
+  ]) {
+    testWidgets('switches between listening modes on ${size.width}px', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final persistence = LibraryPersistence();
+      addTearDown(persistence.dispose);
+      await tester.pumpWidget(
+        _wrap(dark: dark, textScale: 1.65, persistence: persistence),
+      );
+      final row = find.widgetWithText(EntryRow, '自动切歌过渡');
+      await Scrollable.ensureVisible(tester.element(row), alignment: 0.4);
+      await tester.pumpAndSettle();
+
+      for (final (label, mode) in [
+        ('智能过渡', TrackTransitionMode.adaptive),
+        ('固定 3 秒交叉淡化', TrackTransitionMode.fixedThreeSeconds),
+      ]) {
+        await tester.tap(row);
+        await tester.pumpAndSettle();
+        final option = find.widgetWithText(ListTile, label);
+        await Scrollable.ensureVisible(tester.element(option), alignment: 0.5);
+        await tester.pumpAndSettle();
+        await tester.tap(option);
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(of: row, matching: find.text(label)),
+          findsOneWidget,
+        );
+        expect(
+          persistence.read('playback-settings')?['trackTransition'],
+          mode.name,
+        );
+        expect(tester.takeException(), isNull);
+      }
+    });
+  }
 
   for (final dark in [false, true]) {
     testWidgets('cache watermarks remain readable at large text (dark=$dark)', (

@@ -1,8 +1,9 @@
-import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart' show Ticker;
 
 /// 黑胶唱片装饰组件，带物理启停惯性、固定环境光影、一体式底座唱臂与横滑切歌交互。
 class VinylRecord extends StatefulWidget {
@@ -177,29 +178,37 @@ class _VinylRecordState extends State<VinylRecord>
       alignment: Alignment.center,
       clipBehavior: Clip.none,
       children: [
-        // 1. 静态底座投影 + 封面环境光晕 + 亚克力唱盘托盘环
+        // 投影、光晕、托盘和同心盘纹共享静态绘制层。
         RepaintBoundary(
-          child: CustomPaint(
-            size: Size.square(widget.size),
-            painter: _VinylPlatterPainter(
-              isDark: isDark,
-              haloColors: widget.haloColors,
+          child: SizedBox.square(
+            dimension: widget.size,
+            child: CustomPaint(
+              painter: _VinylPlatterPainter(
+                isDark: isDark,
+                haloColors: widget.haloColors,
+              ),
+              child: Center(
+                child: CustomPaint(
+                  size: Size.square(discSize),
+                  painter: const _VinylDiscPainter(),
+                ),
+              ),
             ),
           ),
         ),
-        // 2. 旋转黑胶盘面 + 中心封面标签（物理启停惯性）
-        _RotatingVinyl(
+        _RotatingVinylLabel(
           size: discSize,
           playing: widget.playing,
           duration: widget.rotationDuration,
           child: widget.child,
         ),
-        // 3. 固定环境光照扇形高光（不随唱片旋转，裁切在黑胶沟槽环内）
+        // 主轴和环境光高光固定在唱片中心及沟槽上方。
         IgnorePointer(
           child: RepaintBoundary(
             child: CustomPaint(
               size: Size.square(discSize),
-              painter: const _VinylSheenPainter(),
+              painter: const _VinylSpindlePainter(),
+              foregroundPainter: const _VinylSheenPainter(),
             ),
           ),
         ),
@@ -395,9 +404,9 @@ class _VinylPlatterPainter extends CustomPainter {
   }
 }
 
-/// 旋转的黑胶唱片层（带 Spin-up 加速与 Spin-down 阻尼滑行惯性）。
-class _RotatingVinyl extends StatefulWidget {
-  const _RotatingVinyl({
+/// 随播放惯性旋转的唱片封面标签。
+class _RotatingVinylLabel extends StatefulWidget {
+  const _RotatingVinylLabel({
     required this.size,
     required this.playing,
     required this.duration,
@@ -410,24 +419,22 @@ class _RotatingVinyl extends StatefulWidget {
   final Widget child;
 
   @override
-  State<_RotatingVinyl> createState() => _RotatingVinylState();
+  State<_RotatingVinylLabel> createState() => _RotatingVinylLabelState();
 }
 
-class _RotatingVinylState extends State<_RotatingVinyl>
-    with WidgetsBindingObserver {
-  // 慢速盘面每 50 ms 更新一次，只有角度变化才请求新帧。
-  static const _frameInterval = Duration(milliseconds: 50);
-
+class _RotatingVinylLabelState extends State<_RotatingVinylLabel>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final ValueNotifier<double> _turns = ValueNotifier<double>(0.0);
+  late final Ticker _ticker;
 
-  Timer? _rotationTimer;
   bool _motionEnabled = false;
   double _speed = 0.0;
-  int _lastTick = 0;
+  Duration _lastElapsed = Duration.zero;
 
   @override
   void initState() {
     super.initState();
+    _ticker = createTicker(_onTick);
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -441,7 +448,7 @@ class _RotatingVinylState extends State<_RotatingVinyl>
   }
 
   @override
-  void didUpdateWidget(_RotatingVinyl oldWidget) {
+  void didUpdateWidget(_RotatingVinylLabel oldWidget) {
     super.didUpdateWidget(oldWidget);
     _syncRotation();
   }
@@ -449,30 +456,37 @@ class _RotatingVinylState extends State<_RotatingVinyl>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) => _syncRotation();
 
+  @override
+  void didChangeAccessibilityFeatures() => _syncRotation();
+
   void _syncRotation() {
-    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    final binding = WidgetsBinding.instance;
+    final lifecycle = binding.lifecycleState;
     final foreground =
         lifecycle == null || lifecycle == AppLifecycleState.resumed;
-    if (!_motionEnabled || !foreground || widget.duration <= 0) {
+    final reduceMotion =
+        binding.platformDispatcher.accessibilityFeatures.reduceMotion;
+    if (!_motionEnabled || !foreground || reduceMotion || widget.duration <= 0) {
       _stopRotation();
       return;
     }
-    if (_rotationTimer == null && (widget.playing || _speed > 0.0)) {
-      _rotationTimer = Timer.periodic(_frameInterval, _onTick);
+    if (!_ticker.isActive && (widget.playing || _speed > 0.0)) {
+      _ticker.start();
     }
   }
 
   void _stopRotation() {
-    _rotationTimer?.cancel();
-    _rotationTimer = null;
-    _lastTick = 0;
+    _ticker.stop();
+    _lastElapsed = Duration.zero;
     _speed = 0.0;
   }
 
-  void _onTick(Timer timer) {
+  void _onTick(Duration elapsed) {
     final dtMs =
-        (timer.tick - _lastTick).clamp(1, 2) * _frameInterval.inMilliseconds;
-    _lastTick = timer.tick;
+        (elapsed - _lastElapsed).inMicroseconds /
+        Duration.microsecondsPerMillisecond;
+    _lastElapsed = elapsed;
+    if (dtMs <= 0.0) return;
 
     if (widget.playing) {
       _speed = (_speed + dtMs / 480.0).clamp(0.0, 1.0);
@@ -493,47 +507,49 @@ class _RotatingVinylState extends State<_RotatingVinyl>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _stopRotation();
+    _ticker.dispose();
     _turns.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final labelSize = widget.size * VinylRecord.labelDiscRatio;
-    final discContent = RepaintBoundary(
-      child: SizedBox(
-        width: widget.size,
-        height: widget.size,
-        child: CustomPaint(
-          size: Size.square(widget.size),
-          painter: const _VinylDiscPainter(),
-          foregroundPainter: const _VinylSpindlePainter(),
-          child: Center(
-            child: SizedBox(
-              width: labelSize,
-              height: labelSize,
-              child: widget.child,
-            ),
-          ),
-        ),
-      ),
-    );
-
-    return ValueListenableBuilder<double>(
-      valueListenable: _turns,
-      builder: (context, turns, child) {
-        return Transform.rotate(
-          angle: turns * math.pi * 2.0,
-          child: child,
-        );
-      },
-      child: discContent,
-    );
-  }
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: widget.size,
+    child: Flow(
+      clipBehavior: Clip.none,
+      delegate: _VinylLabelRotation(_turns),
+      children: [widget.child],
+    ),
+  );
 }
 
-/// 黑胶盘面固有纹理绘制：深邃底色、音轨沟槽、分轨间隔、光滑退刀槽与偏心锁槽线。
+/// 每帧只更新封面图层的变换，Flow 会复用子组件的绘制层。
+class _VinylLabelRotation extends FlowDelegate {
+  const _VinylLabelRotation(this.turns) : super(repaint: turns);
+
+  final ValueListenable<double> turns;
+
+  @override
+  BoxConstraints getConstraintsForChild(int i, BoxConstraints constraints) =>
+      BoxConstraints.tight(constraints.biggest * VinylRecord.labelDiscRatio);
+
+  @override
+  void paintChildren(FlowPaintingContext context) {
+    final center = context.size.center(Offset.zero);
+    final labelCenter = context.getChildSize(0)!.center(Offset.zero);
+    final transform = Matrix4.identity()
+      ..translateByDouble(center.dx, center.dy, 0, 1)
+      ..rotateZ(turns.value * 2.0 * math.pi)
+      ..translateByDouble(-labelCenter.dx, -labelCenter.dy, 0, 1);
+    context.paintChild(0, transform: transform);
+  }
+
+  @override
+  bool shouldRepaint(_VinylLabelRotation oldDelegate) =>
+      turns != oldDelegate.turns;
+}
+
+/// 黑胶盘面的径向底色、同心沟槽和边缘倒角。
 class _VinylDiscPainter extends CustomPainter {
   const _VinylDiscPainter();
 

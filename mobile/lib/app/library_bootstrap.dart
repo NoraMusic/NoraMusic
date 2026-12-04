@@ -5,6 +5,7 @@ import 'package:drift/isolate.dart' show DriftRemoteException;
 import 'package:drift/native.dart' show SqliteException;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/core/logging/app_error_reporting.dart';
 import 'package:noramusic/data/cloud/cloud_store.dart';
 import 'package:noramusic/core/platform/app_platform.dart';
@@ -44,26 +45,57 @@ String _errorSummary(Object error) => switch (error) {
   _ => error.runtimeType.toString(),
 };
 
-/// 先把音乐库数据水合完成，再暴露给可变控制器，
-/// 避免首个空帧用空库覆盖上一次进程留下的曲库数据。
+/// 界面和后台续播共用同一次曲库初始化。
+Future<LibraryPersistence> openLibrary(AppLogger logger) async {
+  LibraryPersistence? opening;
+  var stage = _LibraryLoadStage.directory;
+  try {
+    final directory =
+        await (isIOS
+                ? getApplicationSupportDirectory()
+                : getApplicationDocumentsDirectory())
+            .timeout(const Duration(seconds: 10));
+    final downloadRoot = isIOS
+        ? p.join(directory.path, 'NoraMusic', 'Downloads')
+        : null;
+    stage = _LibraryLoadStage.database;
+    final store = opening = LibraryPersistence(
+      CloudStore(openNoraDatabase('nora_library', directory: directory)),
+      downloadRoot,
+    );
+    await store.initialize(
+      onValidate: () => stage = _LibraryLoadStage.documents,
+    );
+    stage = _LibraryLoadStage.legacyTheme;
+    await migrateLegacyThemeKeys(store);
+    return store;
+  } catch (error) {
+    opening?.dispose();
+    final summary = _errorSummary(error);
+    logger.record('library.bootstrap.${stage.name} [$summary]', error);
+    throw _LibraryLoadFailure('${stage.label}失败 · $summary');
+  }
+}
+
+final class _LibraryLoadFailure implements Exception {
+  const _LibraryLoadFailure(this.message);
+
+  final String message;
+}
+
+/// 加载期间保留骨架屏，打开曲库失败时允许重试。
 class LibraryBootstrap extends StatefulWidget {
-  /// 水合完成后通过 [builder] 把持久化实例交给下层应用。
-  const LibraryBootstrap({
-    super.key,
-    required this.builder,
-    required this.logger,
-  });
-  final Widget Function(LibraryPersistence) builder;
-  final AppLogger logger;
+  const LibraryBootstrap({super.key, required this.load, required this.child});
+  final Future<ProviderContainer> Function() load;
+  final Widget child;
 
   /// 创建负责加载与重试的音乐库引导 State。
   @override
   State<LibraryBootstrap> createState() => _LibraryBootstrapState();
 }
 
-/// 初始化曲库数据库并执行主题迁移；失败时保留原数据并提供重试入口。
 class _LibraryBootstrapState extends State<LibraryBootstrap> {
-  LibraryPersistence? _store;
+  ProviderContainer? _container;
   String? _diagnostic;
 
   /// 首帧前开始加载曲库。
@@ -73,58 +105,29 @@ class _LibraryBootstrapState extends State<LibraryBootstrap> {
     _load();
   }
 
-  /// 打开并初始化曲库数据库，随后迁移旧主题 key；任一步失败都释放实例并进入失败态。
   Future<void> _load() async {
-    final logger = widget.logger;
-    LibraryPersistence? opening;
-    var stage = _LibraryLoadStage.directory;
     try {
-      final directory =
-          await (isIOS
-                  ? getApplicationSupportDirectory()
-                  : getApplicationDocumentsDirectory())
-              .timeout(const Duration(seconds: 10));
-      final downloadRoot = isIOS
-          ? p.join(directory.path, 'NoraMusic', 'Downloads')
-          : null;
-      stage = _LibraryLoadStage.database;
-      final store = opening = LibraryPersistence(
-        CloudStore(openNoraDatabase('nora_library', directory: directory)),
-        downloadRoot,
-      );
-      await store.initialize(
-        onValidate: () => stage = _LibraryLoadStage.documents,
-      );
-      stage = _LibraryLoadStage.legacyTheme;
-      // 主题迁移必须在第一帧之前完成,否则旧 key 里的选择会在启动瞬间
-      // 表现为「没有主题」再被纠正,出现一次可看见的闪回。
-      await migrateLegacyThemeKeys(store);
-      if (!mounted) {
-        store.dispose();
-        return;
-      }
-      setState(() => _store = store);
+      final container = await widget.load();
+      if (mounted) setState(() => _container = container);
     } catch (error) {
-      opening?.dispose();
-      final summary = _errorSummary(error);
-      logger.record('library.bootstrap.${stage.name} [$summary]', error);
-      if (mounted) setState(() => _diagnostic = '${stage.label}失败 · $summary');
+      if (!mounted) return;
+      setState(
+        () => _diagnostic = error is _LibraryLoadFailure
+            ? error.message
+            : _errorSummary(error),
+      );
     }
-  }
-
-  /// 卸载时释放数据库实例。
-  @override
-  void dispose() {
-    _store?.dispose();
-    super.dispose();
   }
 
   /// 加载成功渲染业务应用，否则展示进度或失败重试界面。
   @override
   Widget build(BuildContext context) {
-    final store = _store;
-    if (store != null) {
-      return widget.builder(store);
+    final container = _container;
+    if (container != null) {
+      return UncontrolledProviderScope(
+        container: container,
+        child: widget.child,
+      );
     }
     final diagnostic = _diagnostic;
     return MaterialApp(

@@ -5,12 +5,62 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
+import 'package:noramusic/features/player/domain/track_transition.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:noramusic/features/settings/presentation/startup_playback_toggle.dart';
+import 'package:noramusic/features/settings/presentation/car_bluetooth_entry.dart';
 import 'package:noramusic/features/agent/application/agent_settings.dart';
 import 'package:noramusic/theme/theme_controller.dart';
+
+String _transitionLabel(TrackTransitionMode mode) => switch (mode) {
+  TrackTransitionMode.shortFade => '短淡入淡出',
+  TrackTransitionMode.adaptive => '智能过渡',
+  TrackTransitionMode.fixedThreeSeconds => '固定 3 秒交叉淡化',
+};
+
+Future<void> _chooseTransition(
+  BuildContext context,
+  WidgetRef ref,
+  TrackTransitionMode current,
+) async {
+  final tokens = NoraTokens.of(context);
+  final choice = await showNoraSheet<TrackTransitionMode>(
+    context,
+    title: '自动切歌过渡',
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final mode in TrackTransitionMode.values)
+          Semantics(
+            selected: mode == current,
+            child: ListTile(
+              titleTextStyle: tokens.typo.bodyStrong.copyWith(
+                color: tokens.colors.textPrimary,
+              ),
+              subtitleTextStyle: tokens.typo.caption.copyWith(
+                color: tokens.colors.textSecondary,
+              ),
+              iconColor: tokens.colors.accent,
+              title: Text(_transitionLabel(mode)),
+              subtitle: Text(switch (mode) {
+                TrackTransitionMode.shortFade => '切歌时短暂渐变音量',
+                TrackTransitionMode.adaptive => '按本地和完整缓存歌曲的首尾响度衔接',
+                TrackTransitionMode.fixedThreeSeconds => '本地和完整缓存歌曲重叠播放，供对照试听',
+              }),
+              trailing: mode == current
+                  ? const Icon(Icons.check_rounded)
+                  : null,
+              onTap: () => Navigator.of(context, rootNavigator: true).pop(mode),
+            ),
+          ),
+      ],
+    ),
+  );
+  if (!context.mounted || choice == null || choice == current) return;
+  await ref.read(settingsProvider.notifier).setTrackTransition(choice);
+}
 
 /// 设置首页,与原型 SettingsScreen 一致。
 ///
@@ -103,15 +153,31 @@ class SettingsPage extends ConsumerWidget {
                 onTap: () => context.push('/settings/sources'),
               ),
               const StartupPlaybackToggle(),
+              if (isAndroid) const CarBluetoothEntry(),
               ToggleRow(
                 icon: Icons.graphic_eq_rounded,
                 colors: SettingsTokens.indigoIconColors,
                 title: '淡入淡出',
-                description: '切歌时淡出上一首，淡入下一首',
+                description: '在切歌时渐变音量',
                 value: settings.crossfade,
                 enabled: !settings.savingPlaybackSettings,
                 onChanged: ref.read(settingsProvider.notifier).setCrossfade,
               ),
+              if (settings.crossfade)
+                EntryRow(
+                  inGroup: true,
+                  icon: Icons.swap_horiz_rounded,
+                  colors: SettingsTokens.indigoIconColors,
+                  title: '自动切歌过渡',
+                  subtitle: _transitionLabel(settings.trackTransition),
+                  onTap: settings.savingPlaybackSettings
+                      ? null
+                      : () => _chooseTransition(
+                          context,
+                          ref,
+                          settings.trackTransition,
+                        ),
+                ),
               if (!isIOS)
                 ToggleRow(
                   icon: Icons.sync_rounded,

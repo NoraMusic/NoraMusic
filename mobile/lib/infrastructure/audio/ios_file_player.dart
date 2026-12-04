@@ -14,15 +14,25 @@ typedef IosFileState = ({
 
 /// Bridges local PCM playback to the shared audio handler and its media session.
 final class IosFilePlayer {
-  IosFilePlayer() {
+  IosFilePlayer({bool secondary = false})
+    : _methods = MethodChannel(
+        secondary
+            ? 'noramusic/ios_file_player_secondary'
+            : 'noramusic/ios_file_player',
+      ),
+      _events = EventChannel(
+        secondary
+            ? 'noramusic/ios_file_player_secondary_events'
+            : 'noramusic/ios_file_player_events',
+      ) {
     _subscription = _events.receiveBroadcastStream().listen(
       _accept,
       onError: (Object _) {},
     );
   }
 
-  static const _methods = MethodChannel('noramusic/ios_file_player');
-  static const _events = EventChannel('noramusic/ios_file_player_events');
+  final MethodChannel _methods;
+  final EventChannel _events;
   final _changes = StreamController<IosFileState?>.broadcast(sync: true);
   late final StreamSubscription<Object?> _subscription;
   IosFileState? _state;

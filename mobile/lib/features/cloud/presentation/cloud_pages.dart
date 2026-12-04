@@ -24,6 +24,7 @@ import 'package:noramusic/designsystem/download_progress_panel.dart';
 import 'package:noramusic/domain/services/source_diagnostics_service.dart';
 import 'package:noramusic/features/cloud/presentation/action_page.dart';
 import 'package:noramusic/features/cloud/presentation/playlist_editor.dart';
+import 'package:noramusic/features/profile/presentation/nickname_edit_sheet.dart';
 import 'package:noramusic/features/profile/presentation/user_avatar_picker_sheet.dart';
 import 'package:noramusic/features/profile/presentation/user_avatar_widget.dart';
 import 'package:noramusic/features/sources/application/source_diagnostics_providers.dart';
@@ -426,8 +427,8 @@ class _CloudPageState extends ActionPageState<CloudPage> {
   /// 服务端返回的邮箱原值；缺失时为空串，界面据此隐藏邮箱行。
   String get _displayEmail => cloud.account?['email'] as String? ?? '';
 
-  /// 昵称取邮箱用户名部分（服务端账号不含昵称字段）。
-  String get _displayName => _displayEmail.split('@').first;
+  /// 展示昵称：优先服务端 nickname 字段，未设置时回退邮箱用户名部分。
+  String get _displayName => cloud.displayName;
 
   /// 账号分区：已登录显示身份卡与退出登录；未登录提供登录/注册（注册需邀请码），
   /// 登录成功后清空敏感输入并立即同步、刷新歌单列表。
@@ -498,14 +499,57 @@ class _CloudPageState extends ActionPageState<CloudPage> {
                   Row(
                     children: [
                       Flexible(
-                        child: Text(
-                          _displayName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                            color: NoraTokens.of(context).colors.textPrimary,
+                        child: Semantics(
+                          button: true,
+                          label: '修改昵称',
+                          child: Tooltip(
+                            message: '修改昵称',
+                            child: Material(
+                              type: MaterialType.transparency,
+                              child: InkWell(
+                                key: const ValueKey('account-edit-nickname'),
+                                borderRadius: BorderRadius.circular(
+                                  NoraTokens.of(context).shape.sm,
+                                ),
+                                onTap: () {
+                                  HapticFeedback.lightImpact();
+                                  showNicknameEditSheet(context);
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 4,
+                                    horizontal: 2,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Flexible(
+                                        child: Text(
+                                          _displayName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.w700,
+                                            color: NoraTokens.of(
+                                              context,
+                                            ).colors.textPrimary,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Icon(
+                                        Icons.edit_outlined,
+                                        size: 16,
+                                        color: NoraTokens.of(
+                                          context,
+                                        ).colors.textTertiary,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ),

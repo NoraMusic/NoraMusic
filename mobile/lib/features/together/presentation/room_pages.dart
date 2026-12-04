@@ -1083,8 +1083,8 @@ class _RoomPageState extends ConsumerState<RoomPage> {
                                             canOperate:
                                                 enabled &&
                                                 (room.canControlPlayback ||
-                                                    room.queue[i].requestedBy ==
-                                                        '我'),
+                                                    room.queue[i]
+                                                        .requestedByMe),
                                             onTap: control
                                                 ? () => run(
                                                     () => command('room.play', {

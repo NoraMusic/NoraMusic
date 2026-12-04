@@ -81,8 +81,8 @@ class NoraFloatingGlass extends StatelessWidget {
         padding: EdgeInsets.zero,
         tint: dark
             ? Color.lerp(c.canvasElevated, Colors.white, 0.14)!
-                  .withValues(alpha: 0.34)
-            : Colors.white.withValues(alpha: 0.22),
+                  .withValues(alpha: 0.48)
+            : Colors.white.withValues(alpha: 0.56),
         child: Material(type: MaterialType.transparency, child: child),
       );
     }
@@ -350,7 +350,7 @@ class _NoraFloatingHeaderState extends State<NoraFloatingHeader> {
     final height = NoraFloatingHeader.heightOf(context);
     final enableBlur = NoraFloatingGlass.blurEnabledOf(context);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final fadeHeight = top + height * 0.72;
+    final fadeHeight = top + height + space.sm;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
@@ -388,8 +388,8 @@ class _NoraFloatingHeaderState extends State<NoraFloatingHeader> {
                   final canvas = tokens.colors.canvas;
                   return LiquidGlassScrollEdge(
                     edge: LiquidGlassEdge.top,
-                    color: canvas.withValues(alpha: (dark ? 0.50 : 0.36) * t),
-                    blur: enableBlur ? 5.0 * t : 0.0,
+                    color: canvas.withValues(alpha: (dark ? 0.72 : 0.68) * t),
+                    blur: enableBlur ? 10.0 * t : 0.0,
                     curve: Curves.easeOut,
                     blurCurve: Curves.easeInOut,
                     style: LiquidGlassScrollEdgeStyle.soft,

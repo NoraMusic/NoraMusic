@@ -639,6 +639,10 @@ class RoomSession extends ChangeNotifier {
           RoomMember.fromJson(Map<String, dynamic>.from(raw as Map)),
       ];
       final ownerId = event.payload['ownerId'] as String? ?? snapshot.ownerId;
+      final ownerNickname =
+          (event.payload['ownerNickname'] as String?)?.trim().isNotEmpty == true
+          ? (event.payload['ownerNickname'] as String).trim()
+          : (ownerId == snapshot.ownerId ? snapshot.ownerNickname : null);
       _replaceSnapshot(
         RoomSnapshot(
           roomId: snapshot.roomId,
@@ -647,6 +651,7 @@ class RoomSession extends ChangeNotifier {
           status: snapshot.status,
           joinPolicy: snapshot.joinPolicy,
           ownerId: ownerId,
+          ownerNickname: ownerNickname,
           playbackPermission: snapshot.playbackPermission,
           songRequestPolicy: snapshot.songRequestPolicy,
           version: event.version,
@@ -676,6 +681,7 @@ class RoomSession extends ChangeNotifier {
       status: status,
       joinPolicy: snapshot.joinPolicy,
       ownerId: snapshot.ownerId,
+      ownerNickname: snapshot.ownerNickname,
       playbackPermission: snapshot.playbackPermission,
       songRequestPolicy: snapshot.songRequestPolicy,
       version: snapshot.version,
@@ -732,6 +738,7 @@ class RoomSession extends ChangeNotifier {
     var requests = snapshot.requests;
     var members = snapshot.members;
     var ownerId = snapshot.ownerId;
+    var ownerNickname = snapshot.ownerNickname;
     final payload = event.payload;
     switch (event.type) {
       case 'room.queue.add':
@@ -742,6 +749,7 @@ class RoomSession extends ChangeNotifier {
           ),
           position: payload['position'] as int? ?? queue.length,
           requestedBy: payload['requestedBy'] as String? ?? '',
+          requestedByNickname: payload['requestedByNickname'] as String?,
         );
         queue = [...queue]..insert(item.position.clamp(0, queue.length), item);
         queue = _reindex(queue);
@@ -763,6 +771,7 @@ class RoomSession extends ChangeNotifier {
         final message = RoomChatMessage(
           messageId: payload['messageId'] as String,
           senderId: payload['senderId'] as String? ?? '',
+          senderNickname: payload['senderNickname'] as String?,
           text: payload['text'] as String? ?? '',
           createdAt: DateTime.now(),
         );
@@ -776,6 +785,7 @@ class RoomSession extends ChangeNotifier {
           RoomSongRequest(
             requestId: payload['requestId'] as String,
             requestedBy: payload['requestedBy'] as String? ?? '',
+            requestedByNickname: payload['requestedByNickname'] as String?,
             track: RoomTrack.fromJson(
               Map<String, dynamic>.from(payload['track'] as Map),
             ),
@@ -795,6 +805,10 @@ class RoomSession extends ChangeNotifier {
             RoomMember.fromJson(Map<String, dynamic>.from(raw as Map)),
         ];
         ownerId = payload['ownerId'] as String? ?? ownerId;
+        ownerNickname =
+            (payload['ownerNickname'] as String?)?.trim().isNotEmpty == true
+            ? (payload['ownerNickname'] as String).trim()
+            : null;
       default:
         break;
     }
@@ -806,6 +820,7 @@ class RoomSession extends ChangeNotifier {
         status: snapshot.status,
         joinPolicy: snapshot.joinPolicy,
         ownerId: ownerId,
+        ownerNickname: ownerNickname,
         playbackPermission: snapshot.playbackPermission,
         songRequestPolicy: snapshot.songRequestPolicy,
         version: max(snapshot.version, event.version),
@@ -911,6 +926,7 @@ class RoomSession extends ChangeNotifier {
         track: queue[i].track,
         position: i,
         requestedBy: queue[i].requestedBy,
+        requestedByNickname: queue[i].requestedByNickname,
       ),
   ];
 }

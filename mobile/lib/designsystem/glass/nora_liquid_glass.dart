@@ -294,7 +294,7 @@ class NoraLiquidGlassSurface extends StatelessWidget {
     final resolvedRefractionIndex = isLite
         ? glass.refractionIndex + refractionBoost
         : ((floatingShadow
-                    ? glass.refractionIndex + 0.14
+                    ? glass.refractionIndex + 0.06
                     : (intensity == GlassIntensity.light
                           ? glass.refractionIndex - 0.04
                           : glass.refractionIndex)) +
@@ -304,7 +304,7 @@ class NoraLiquidGlassSurface extends StatelessWidget {
     final resolvedRefractionWidth = isLite
         ? glass.refractionWidth + refractionWidthBoost
         : (floatingShadow
-                  ? glass.refractionWidth + 4.0
+                  ? glass.refractionWidth
                   : (intensity == GlassIntensity.light
                         ? math.max(10.0, glass.refractionWidth - 3.0)
                         : (intensity == GlassIntensity.heavy
@@ -314,14 +314,14 @@ class NoraLiquidGlassSurface extends StatelessWidget {
 
     final resolvedMagnification =
         !isLite && floatingShadow && magnification == 1.0
-        ? 1.025
+        ? 1.01
         : magnification;
 
-    // liquid_glass_easy 色散在 <0.66 时视觉等效关闭；悬浮透镜提高到 1.65 以呈现真实光学边缘色散。
+    // 适度收敛悬浮透镜色散与饱和度，避免高饱和封面在文字后方过曝畸变。
     final resolvedDispersion = isLite
         ? 0.0
         : (floatingShadow
-              ? math.max(glass.dispersion, 1.65)
+              ? math.min(glass.dispersion, 0.95)
               : (intensity == GlassIntensity.light
                     ? (glass.dispersion * 0.82).clamp(0.0, 2.0)
                     : glass.dispersion));
@@ -329,9 +329,7 @@ class NoraLiquidGlassSurface extends StatelessWidget {
     final resolvedSaturation = isLite
         ? glass.saturation
         : (floatingShadow
-              ? (isDark
-                    ? math.max(glass.saturation, 1.38)
-                    : math.max(glass.saturation, 2.0))
+              ? (isDark ? 1.25 : 1.32)
               : glass.saturation);
 
     final style = LiquidGlassStyle(
@@ -531,7 +529,7 @@ class NoraLiquidGlassSurface extends StatelessWidget {
 
   double _shaderBlur() => switch (intensity) {
     GlassIntensity.light => 2.0,
-    GlassIntensity.medium => floatingShadow ? 1.8 : 3.0,
+    GlassIntensity.medium => floatingShadow ? 7.5 : 3.0,
     GlassIntensity.heavy => 16.0,
   };
 

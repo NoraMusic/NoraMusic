@@ -27,6 +27,8 @@ class ServiceFailure implements Exception {
       'INVALID_RESPONSE' ||
       'INVALID_BACKUP' ||
       'INVALID_SERVER_URL' ||
+      'INVALID_NICKNAME' ||
+      'INVALID_NICKNAME_UPDATED_AT' ||
       'INVALID_NAS_CONFIG' ||
       'INVALID_NAS_PATH' => AppErrorKind.validation,
       _ => AppErrorKind.unknown,
@@ -256,6 +258,8 @@ String failureText(Object error) {
     'PASSWORD_WEAK' => '密码至少需要 12 个字符',
     'ACCOUNT_EXISTS' => '该邮箱已注册',
     'EMAIL_INVALID' => '邮箱格式不正确',
+    'INVALID_NICKNAME' => '昵称需为 1–24 个字符，且不能包含换行或控制字符',
+    'INVALID_NICKNAME_UPDATED_AT' => '昵称修改时间无效，请校准设备时间后重新保存',
     'CLOUD_NOT_CONFIGURED' => '尚未配置云服务器',
     'INVALID_SERVER_URL' => '请输入有效的服务器域名或地址（可含端口和路径）',
     'RATE_LIMITED' => '请求过于频繁，请稍后重试',

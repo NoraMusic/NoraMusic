@@ -17,6 +17,8 @@ import (
 // maxAvatarBytes 单张自定义头像上传的体积上限（4 MiB）。
 const maxAvatarBytes = 4 << 20
 
+const avatarUpdatedAtHeader = "X-Nora-Avatar-Updated-At"
+
 // userAvatar 描述用户当前在云端保存的头像元数据。
 type userAvatar struct {
 	Kind      string
@@ -110,11 +112,16 @@ func (s *Server) avatarFilePath(hash, mime string) string {
 // putAccountAvatar 处理 PUT /api/v1/account/avatar：需登录态。
 // - Content-Type 为 multipart/form-data 时接收自定义头像图片上传（校验魔数与体积上限并按 SHA-256 原子落盘）；
 // - Content-Type 为 application/json 时切换内置头像预设（kind=preset）或清空（kind=none）。
+// - X-Nora-Avatar-Updated-At 传入修改时的 Unix 毫秒时间戳。旧客户端可省略。
 func (s *Server) putAccountAvatar(w http.ResponseWriter, r *http.Request) error {
 	p := current(r)
+	updatedAt, err := accountEditTime(r, avatarUpdatedAtHeader, "INVALID_AVATAR_UPDATED_AT")
+	if err != nil {
+		return err
+	}
 	ct := strings.ToLower(r.Header.Get("Content-Type"))
 	if strings.HasPrefix(ct, "multipart/form-data") {
-		return s.uploadCustomAvatar(w, r, p)
+		return s.uploadCustomAvatar(w, r, p, updatedAt)
 	}
 	var input struct {
 		Kind     string `json:"kind"`
@@ -136,26 +143,12 @@ func (s *Server) putAccountAvatar(w http.ResponseWriter, r *http.Request) error 
 	default:
 		return fail(400, "INVALID_AVATAR_KIND")
 	}
-	ts := now()
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
-	defer cancel()
-	_, err := s.DB.ExecContext(
-		ctx,
-		`UPDATE users SET avatar_kind=?,avatar_preset=?,avatar_hash='',avatar_mime='',avatar_updated_at=?,updated_at=? WHERE id=?`,
-		kind, preset, ts, ts, p.UserID,
-	)
-	if err != nil {
-		return err
-	}
-	avatar := userAvatar{Kind: kind, PresetID: preset, UpdatedAt: ts}
-	respond(w, r, 200, map[string]any{
-		"avatar":  avatarValue(avatar),
-		"account": accountValueWithAvatar(p.UserID, p.Email, p.Role, avatar),
+	return s.saveUserAvatar(w, r, p, userAvatar{
+		Kind: kind, PresetID: preset, UpdatedAt: updatedAt,
 	})
-	return nil
 }
 
-func (s *Server) uploadCustomAvatar(w http.ResponseWriter, r *http.Request, p principal) error {
+func (s *Server) uploadCustomAvatar(w http.ResponseWriter, r *http.Request, p principal, updatedAt int64) error {
 	r.Body = http.MaxBytesReader(w, r.Body, maxAvatarBytes+(256<<10))
 	reader, err := r.MultipartReader()
 	if err != nil {
@@ -225,26 +218,38 @@ func (s *Server) uploadCustomAvatar(w http.ResponseWriter, r *http.Request, p pr
 		}
 	}
 
-	ts := now()
+	return s.saveUserAvatar(w, r, p, userAvatar{
+		Kind: "custom", Hash: hash, Mime: mime, UpdatedAt: updatedAt,
+	})
+}
+
+// saveUserAvatar 原子比较修改时间并返回当前云端版本。同一时间保留已写入的头像。
+func (s *Server) saveUserAvatar(w http.ResponseWriter, r *http.Request, p principal, next userAvatar) error {
+	receivedAt := now()
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	_, err = s.DB.ExecContext(
+	// 未携带修改时间的旧客户端仍可更新，服务端为其分配递增时间。
+	_, err := s.DB.ExecContext(
 		ctx,
-		`UPDATE users SET avatar_kind='custom',avatar_preset='',avatar_hash=?,avatar_mime=?,avatar_updated_at=?,updated_at=? WHERE id=?`,
-		hash, mime, ts, ts, p.UserID,
+		`UPDATE users
+		 SET avatar_kind=?, avatar_preset=?, avatar_hash=?, avatar_mime=?,
+		     avatar_updated_at=CASE WHEN ?=0 THEN MAX(avatar_updated_at+1, ?) ELSE ? END,
+		     updated_at=MAX(updated_at, ?)
+		 WHERE id=? AND (?=0 OR avatar_updated_at<?)`,
+		next.Kind, next.PresetID, next.Hash, next.Mime,
+		next.UpdatedAt, receivedAt, next.UpdatedAt, receivedAt,
+		p.UserID, next.UpdatedAt, next.UpdatedAt,
 	)
 	if err != nil {
 		return err
 	}
-	avatar := userAvatar{
-		Kind:      "custom",
-		Hash:      hash,
-		Mime:      mime,
-		UpdatedAt: ts,
+	profile, err := s.loadAccountProfile(ctx, p.UserID)
+	if err != nil {
+		return err
 	}
 	respond(w, r, 200, map[string]any{
-		"avatar":  avatarValue(avatar),
-		"account": accountValueWithAvatar(p.UserID, p.Email, p.Role, avatar),
+		"avatar":  avatarValue(profile.Avatar),
+		"account": accountValue(p.UserID, p.Email, p.Role, profile),
 	})
 	return nil
 }

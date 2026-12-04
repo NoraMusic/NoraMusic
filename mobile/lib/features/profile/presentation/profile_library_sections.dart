@@ -1,24 +1,14 @@
 part of 'profile_page.dart';
 
-/// 三列乐库资产入口卡：遵循 Apple iOS 26/27 层级原则——静态内容区使用干净的实色 Bento 卡片
-/// （与顶部「一起听」及下方「我的歌单」视觉统一），将液态玻璃专留给悬浮导航与播控层。
-class _LibraryAssetRow extends ConsumerWidget {
+/// 三列乐库快捷入口：单行紧凑水平卡片，与顶部「一起听」及下方「我的歌单」视觉统一，
+/// 省去数字占位后保持利落的 48px 触控高度与整页紧凑节奏。
+class _LibraryAssetRow extends StatelessWidget {
   const _LibraryAssetRow();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
     final colors = tokens.colors;
-    final (favoriteCount, recentCount) = ref.watch(
-      playerProvider.select(
-        (player) => (player.favorites.length, player.recentTracks.length),
-      ),
-    );
-    final (offlineCount, loadingOffline) = ref.watch(
-      offlineInventoryProvider.select(
-        (inventory) => (inventory.value?.length, inventory.isLoading),
-      ),
-    );
 
     return Row(
       spacing: tokens.space.sm,
@@ -27,7 +17,6 @@ class _LibraryAssetRow extends ConsumerWidget {
           child: _LibraryAssetCard(
             title: '收藏',
             semanticTitle: '我的收藏',
-            countLabel: '$favoriteCount',
             route: '/library/favorites',
             icon: Icons.favorite_rounded,
             iconColor: colors.accent,
@@ -37,7 +26,6 @@ class _LibraryAssetRow extends ConsumerWidget {
           child: _LibraryAssetCard(
             title: '最近',
             semanticTitle: '最近播放',
-            countLabel: '$recentCount',
             route: '/library/recent',
             icon: Icons.watch_later_rounded,
             iconColor: colors.textSecondary,
@@ -47,8 +35,6 @@ class _LibraryAssetRow extends ConsumerWidget {
           child: _LibraryAssetCard(
             title: '离线',
             semanticTitle: '离线与本地',
-            countLabel: offlineCount == null ? null : '$offlineCount',
-            loadingCount: offlineCount == null && loadingOffline,
             route: '/library/offline',
             icon: Icons.download_for_offline_rounded,
             iconColor: colors.textSecondary,
@@ -66,8 +52,6 @@ class _LibraryAssetCard extends StatelessWidget {
     required this.route,
     required this.icon,
     required this.iconColor,
-    this.countLabel,
-    this.loadingCount = false,
   });
 
   final String title;
@@ -75,8 +59,6 @@ class _LibraryAssetCard extends StatelessWidget {
   final String route;
   final IconData icon;
   final Color iconColor;
-  final String? countLabel;
-  final bool loadingCount;
 
   @override
   Widget build(BuildContext context) {
@@ -84,14 +66,11 @@ class _LibraryAssetCard extends StatelessWidget {
     final home = NoraHomeTokens.of(context);
     final colors = tokens.colors;
     final isDark = tokens.brightness == Brightness.dark;
-    final radius = BorderRadius.circular(18);
-    final semanticsLabel = countLabel == null
-        ? semanticTitle
-        : '$semanticTitle，$countLabel 首';
+    final radius = tokens.shape.rMd;
 
     return Semantics(
       button: true,
-      label: semanticsLabel,
+      label: semanticTitle,
       child: Tooltip(
         message: semanticTitle,
         child: DecoratedBox(
@@ -120,79 +99,53 @@ class _LibraryAssetCard extends StatelessWidget {
                   ? Colors.white.withValues(alpha: 0.08)
                   : Colors.black.withValues(alpha: 0.04),
               onTap: () => _openProfileRoute(context, route),
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: tokens.space.md,
-                  vertical: tokens.space.sm + 2,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: tokens.heights.touchTarget,
                 ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: iconColor.withValues(
-                              alpha: isDark ? 0.16 : 0.10,
-                            ),
-                            shape: BoxShape.circle,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: tokens.space.sm + tokens.space.xxs,
+                    vertical: tokens.space.sm,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    spacing: tokens.space.sm,
+                    children: [
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: iconColor.withValues(
+                            alpha: isDark ? 0.16 : 0.11,
                           ),
-                          child: SizedBox.square(
-                            dimension: 28,
-                            child: Center(
-                              child: Icon(
-                                icon,
-                                size: 15,
-                                color: iconColor,
-                                applyTextScaling: false,
-                              ),
+                          shape: BoxShape.circle,
+                        ),
+                        child: SizedBox.square(
+                          dimension: 26,
+                          child: Center(
+                            child: Icon(
+                              icon,
+                              size: 15,
+                              color: iconColor,
+                              applyTextScaling: false,
                             ),
                           ),
                         ),
-                        SizedBox(width: tokens.space.xs),
-                        if (loadingCount)
-                          SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 1.8,
-                              color: colors.textTertiary,
-                            ),
-                          )
-                        else if (countLabel != null)
-                          Flexible(
-                            child: Text(
-                              countLabel!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: tokens.typo.heading.copyWith(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w700,
-                                color: colors.textPrimary,
-                                height: 1.1,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    SizedBox(height: tokens.space.xs + 2),
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: tokens.typo.label.copyWith(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: colors.textSecondary,
                       ),
-                    ),
-                  ],
+                      Flexible(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tokens.typo.bodyStrong.copyWith(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: colors.textPrimary,
+                            height: 1.2,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

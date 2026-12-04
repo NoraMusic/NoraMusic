@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/fallback_image.dart';
 import 'package:noramusic/designsystem/glass/nora_floating_chrome.dart';
+import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/song_key.dart';
@@ -79,36 +80,37 @@ class _DiscoverSpotlightState extends State<DiscoverSpotlight> {
       return const SizedBox.shrink();
     }
     final showIndicator = playlists.length > 1;
-    final indicatorPadding = EdgeInsets.symmetric(
-      horizontal: space.sm,
-      vertical: space.xs,
+    final contentPadding = EdgeInsets.all(space.md + space.xxs);
+    final badgeStyle = tokens.typo.label.copyWith(
+      fontSize: 11.5,
+      fontWeight: FontWeight.w600,
+      height: 1.2,
     );
-    final indicatorClearance =
-        space.sm * 2 + space.xs + indicatorPadding.vertical;
-    final contentPadding = EdgeInsets.fromLTRB(
-      space.lg,
-      space.lg,
-      space.lg,
-      showIndicator || playlists.isEmpty ? indicatorClearance : space.lg,
+    final titleStyle = tokens.typo.title.copyWith(
+      fontSize: 16,
+      height: 1.28,
+      fontWeight: FontWeight.w700,
     );
-    final textAndPlayHeight =
-        _lineHeight(context, tokens.typo.label).ceilToDouble() +
-        space.xs * 2 +
-        _lineHeight(context, tokens.typo.title).ceilToDouble() * 2 +
-        tokens.heights.touchTarget +
-        space.sm * 2;
+    final ctaTextStyle = tokens.typo.label.copyWith(
+      fontSize: 12.5,
+      fontWeight: FontWeight.w600,
+      height: 1.2,
+    );
+    final badgeHeight =
+        _lineHeight(context, badgeStyle).ceilToDouble() + space.xxs * 2 + 2;
+    final titleHeight = _lineHeight(context, titleStyle).ceilToDouble() * 2;
+    final ctaHeight = math.max(
+      32.0,
+      _lineHeight(context, ctaTextStyle).ceilToDouble() + space.sm + 2,
+    );
+    final rightColumnHeight =
+        badgeHeight + titleHeight + ctaHeight + space.xs * 2;
     final minHeight =
         contentPadding.vertical +
-        math.max(
-          DiscoverSpotlightArtwork.preferredCoverSize,
-          textAndPlayHeight,
-        );
+        math.max(DiscoverSpotlightArtwork.preferredCoverSize, rightColumnHeight);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final height = math.max(
-          minHeight,
-          (constraints.maxWidth * 0.54).clamp(176.0, 258.0),
-        );
+        final height = math.max(minHeight, 132.0);
         if (playlists.isEmpty) {
           return SizedBox(
             height: widget.state.loading ? height : null,
@@ -129,100 +131,130 @@ class _DiscoverSpotlightState extends State<DiscoverSpotlight> {
                   ),
           );
         }
-        return SizedBox(
-          height: height,
-          child: ClipRRect(
-            borderRadius: home.cardRadius,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                PageView.builder(
-                  controller: _controller,
-                  itemCount: playlists.length,
-                  allowImplicitScrolling: true,
-                  onPageChanged: (page) => setState(() => _page = page),
-                  itemBuilder: (context, index) {
-                    final playlist = playlists[index];
-                    return _SpotlightCard(
-                      playlist: playlist,
-                      padding: contentPadding,
-                      playingBusy: widget.startingPlaylist == playlist,
-                      onOpen: () => context.push(
-                        _playlistLocation(playlist, widget.source),
+        final disableMotion = MediaQuery.disableAnimationsOf(context);
+        double currentPage() {
+          if (!disableMotion &&
+              _controller.hasClients &&
+              _controller.position.hasContentDimensions) {
+            return _controller.page ?? _page.toDouble();
+          }
+          return _page.toDouble();
+        }
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: home.cardRadius,
+                boxShadow: tokens.elevation.raised,
+              ),
+              child: SizedBox(
+                height: height,
+                child: ClipRRect(
+                  borderRadius: home.cardRadius,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      PageView.builder(
+                        controller: _controller,
+                        itemCount: playlists.length,
+                        allowImplicitScrolling: true,
+                        onPageChanged: (page) => setState(() => _page = page),
+                        itemBuilder: (context, index) {
+                          final playlist = playlists[index];
+                          return AnimatedBuilder(
+                            animation: _controller,
+                            builder: (context, _) {
+                              final delta = disableMotion
+                                  ? 0.0
+                                  : (index - currentPage()).clamp(-1.0, 1.0);
+                              return _SpotlightCard(
+                                playlist: playlist,
+                                padding: contentPadding,
+                                badgeStyle: badgeStyle,
+                                titleStyle: titleStyle,
+                                ctaTextStyle: ctaTextStyle,
+                                ctaHeight: ctaHeight,
+                                parallaxOffset: delta * 8.0,
+                                playingBusy:
+                                    widget.startingPlaylist == playlist,
+                                onOpen: () => context.push(
+                                  _playlistLocation(playlist, widget.source),
+                                ),
+                                onPlay: widget.startingPlaylist == null
+                                    ? () => widget.onPlay(playlist)
+                                    : null,
+                              );
+                            },
+                          );
+                        },
                       ),
-                      onPlay: widget.startingPlaylist == null
-                          ? () => widget.onPlay(playlist)
-                          : null,
-                    );
-                  },
-                ),
-                if (showIndicator)
-                  PositionedDirectional(
-                    start: 0,
-                    end: 0,
-                    bottom: space.sm,
-                    child: Center(
-                      child: IgnorePointer(
-                        child: Semantics(
-                          label: '精选歌单 ${_page + 1} / ${playlists.length}',
-                          liveRegion: true,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: tokens.colors.scrim.withValues(
-                                alpha: 0.42,
-                              ),
-                              borderRadius: home.pillRadius,
-                            ),
-                            child: Padding(
-                              padding: indicatorPadding,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                spacing: space.xs,
-                                children: [
-                                  for (
-                                    var index = 0;
-                                    index < playlists.length;
-                                    index++
-                                  )
-                                    AnimatedContainer(
-                                      duration:
-                                          MediaQuery.disableAnimationsOf(
-                                            context,
-                                          )
-                                          ? Duration.zero
-                                          : tokens.motion.fast,
-                                      curve: Curves.easeOutCubic,
-                                      width: index == _page
-                                          ? space.md
-                                          : space.xs,
-                                      height: space.xs,
-                                      decoration: BoxDecoration(
-                                        color: index == _page
-                                            ? tokens.colors.textOnAccent
-                                            : tokens.colors.textOnAccent
-                                                  .withValues(alpha: 0.45),
-                                        borderRadius: home.pillRadius,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
+                      IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: home.cardRadius,
+                            border: Border.fromBorderSide(home.cardBorder),
                           ),
                         ),
                       ),
-                    ),
-                  ),
-                IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: home.cardRadius,
-                      border: Border.fromBorderSide(home.cardBorder),
-                    ),
+                    ],
                   ),
                 ),
-              ],
+              ),
             ),
-          ),
+            if (showIndicator) ...[
+              SizedBox(height: space.sm + space.xxs),
+              IgnorePointer(
+                child: Semantics(
+                  label: '精选歌单 ${_page + 1} / ${playlists.length}',
+                  liveRegion: true,
+                  child: AnimatedBuilder(
+                    animation: _controller,
+                    builder: (context, _) {
+                      final page = currentPage();
+                      return Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: space.xs + 1,
+                        children: [
+                          for (var index = 0; index < playlists.length; index++)
+                            Builder(
+                              builder: (context) {
+                                final activity = disableMotion
+                                    ? (index == _page ? 1.0 : 0.0)
+                                    : (1.0 - (page - index).abs()).clamp(
+                                        0.0,
+                                        1.0,
+                                      );
+                                return Container(
+                                  width: lerpDouble(
+                                    space.xs + 1,
+                                    space.md + 2,
+                                    activity,
+                                  )!,
+                                  height: space.xs + 1,
+                                  decoration: BoxDecoration(
+                                    color: Color.lerp(
+                                      tokens.colors.textTertiary.withValues(
+                                        alpha: 0.42,
+                                      ),
+                                      tokens.colors.textPrimary.withValues(
+                                        alpha: 0.85,
+                                      ),
+                                      activity,
+                                    ),
+                                    borderRadius: home.pillRadius,
+                                  ),
+                                );
+                              },
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ],
+          ],
         );
       },
     );
@@ -233,6 +265,11 @@ class _SpotlightCard extends ConsumerWidget {
   const _SpotlightCard({
     required this.playlist,
     required this.padding,
+    required this.badgeStyle,
+    required this.titleStyle,
+    required this.ctaTextStyle,
+    required this.ctaHeight,
+    required this.parallaxOffset,
     required this.playingBusy,
     required this.onOpen,
     required this.onPlay,
@@ -240,6 +277,11 @@ class _SpotlightCard extends ConsumerWidget {
 
   final Playlist playlist;
   final EdgeInsets padding;
+  final TextStyle badgeStyle;
+  final TextStyle titleStyle;
+  final TextStyle ctaTextStyle;
+  final double ctaHeight;
+  final double parallaxOffset;
   final bool playingBusy;
   final VoidCallback onOpen;
   final VoidCallback? onPlay;
@@ -249,38 +291,13 @@ class _SpotlightCard extends ConsumerWidget {
     final tokens = NoraThemeTokens.of(context);
     final home = NoraHomeTokens.of(context);
     final coverUrl = playlist.coverUrl;
-    final ink = tokens.colors.textOnAccent;
-    final scrim = tokens.colors.scrim;
-    final badge = DecoratedBox(
-      decoration: BoxDecoration(
-        color: Color.alphaBlend(
-          ink.withValues(alpha: 0.12),
-          scrim.withValues(alpha: 0.22),
-        ),
-        borderRadius: home.pillRadius,
-        border: Border.all(
-          color: ink.withValues(alpha: 0.22),
-          width: tokens.glass.borderWidth,
-        ),
-      ),
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: tokens.space.sm + tokens.space.xxs,
-          vertical: tokens.space.xs,
-        ),
-        child: Text(
-          '精选歌单',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: tokens.typo.label.copyWith(
-            color: ink,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ),
-    );
+    final colors = tokens.colors;
+    final ctaBg = colors.accent;
+    final ctaFg = colors.textOnAccent;
+
     return DiscoverSpotlightArtwork(
       onTap: onOpen,
+      parallaxOffset: parallaxOffset,
       image: coverUrl == null
           ? null
           : catalogCover(
@@ -290,63 +307,113 @@ class _SpotlightCard extends ConsumerWidget {
               preferHighResolution: true,
             ),
       padding: padding,
-      leading: Column(
+      trailing: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        spacing: tokens.space.sm,
         children: [
-          if (NoraFloatingGlass.blurEnabledOf(context))
-            ClipRRect(
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.accentSubtle,
               borderRadius: home.pillRadius,
-              child: BackdropFilter(
-                filter: ImageFilter.blur(
-                  sigmaX: tokens.glass.lightBlur,
-                  sigmaY: tokens.glass.lightBlur,
-                ),
-                child: badge,
+            ),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: tokens.space.sm,
+                vertical: tokens.space.xxs + 1,
               ),
-            )
-          else
-            badge,
-          Flexible(
-            child: Text(
-              playlist.title,
-              overflow: TextOverflow.ellipsis,
-              maxLines: 2,
-              style: tokens.typo.title.copyWith(
-                color: ink,
-                fontWeight: FontWeight.w700,
+              child: Text(
+                '精选歌单',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: badgeStyle.copyWith(color: colors.accent),
               ),
             ),
+          ),
+          Text(
+            playlist.title,
+            overflow: TextOverflow.ellipsis,
+            maxLines: 2,
+            style: titleStyle.copyWith(color: colors.textPrimary),
           ),
           GestureDetector(
             // 播放按钮停用时，点击仍留在按钮自己的区域内。
             onTap: onPlay == null ? () {} : null,
             excludeFromSemantics: true,
-            child: Material(
-              color: ink,
-              shape: const CircleBorder(),
-              clipBehavior: Clip.antiAlias,
-              child: IconButton(
-                tooltip: playingBusy
+            child: NoraButtonScale(
+              enabled: onPlay != null,
+              pressScale: MotionTokens.standard.iconPressScale,
+              child: Tooltip(
+                message: playingBusy
                     ? '正在加载 ${playlist.title}'
                     : '播放 ${playlist.title}',
-                onPressed: onPlay,
-                color: scrim.withValues(alpha: 1),
-                padding: EdgeInsets.zero,
-                constraints: BoxConstraints.tightFor(
-                  width: tokens.heights.touchTarget,
-                  height: tokens.heights.touchTarget,
-                ),
-                icon: playingBusy
-                    ? SizedBox.square(
-                        dimension: tokens.heights.iconSm,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: scrim.withValues(alpha: 1),
+                child: Material(
+                  color: ctaBg,
+                  elevation: 1,
+                  shadowColor: ctaBg.withValues(alpha: 0.28),
+                  shape: const StadiumBorder(),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: onPlay,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: ctaHeight),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: tokens.space.md,
+                          vertical: tokens.space.xs,
                         ),
-                      )
-                    : NoraFloatingPlayIcon(size: tokens.heights.iconLg),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: tokens.space.xs,
+                          children: [
+                            AnimatedSwitcher(
+                              duration: MotionDurations.resolve(
+                                context,
+                                MotionDurations.micro,
+                              ),
+                              switchInCurve: MotionCurves.micro,
+                              switchOutCurve: MotionCurves.micro,
+                              transitionBuilder: (child, animation) =>
+                                  FadeTransition(
+                                    opacity: animation,
+                                    child: ScaleTransition(
+                                      scale: Tween<double>(
+                                        begin: 0.82,
+                                        end: 1.0,
+                                      ).animate(animation),
+                                      child: child,
+                                    ),
+                                  ),
+                              child: playingBusy
+                                  ? SizedBox.square(
+                                      key: const ValueKey('loading'),
+                                      dimension: 13,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: ctaFg,
+                                      ),
+                                    )
+                                  : Icon(
+                                      key: const ValueKey('play'),
+                                      Icons.play_arrow_rounded,
+                                      size: 16,
+                                      color: ctaFg,
+                                      applyTextScaling: false,
+                                    ),
+                            ),
+                            Flexible(
+                              child: Text(
+                                playingBusy ? '加载中' : '立即播放',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: ctaTextStyle.copyWith(color: ctaFg),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -490,10 +557,29 @@ class _DiscoverPlaylistRailState extends State<DiscoverPlaylistRail> {
                             spacing: home.gridGap,
                             children: [
                               for (var i = 0; i < 4; i++)
-                                NoraSkeletonBox(
+                                SizedBox(
                                   width: coverSize,
-                                  height: tileHeight,
-                                  borderRadius: tokens.shape.rMd,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      NoraSkeletonBox(
+                                        width: coverSize,
+                                        height: coverSize,
+                                        borderRadius: BorderRadius.circular(
+                                          tokens.space.lg,
+                                        ),
+                                      ),
+                                      SizedBox(height: tokens.space.sm),
+                                      NoraSkeletonLine(
+                                        widthFactors: const [0.85, 0.55],
+                                        style:
+                                            DiscoverPlaylistCoverTile.titleStyleOf(
+                                              tokens,
+                                            ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                             ],
                           ),
@@ -534,34 +620,26 @@ class _DiscoverPlaylistRailState extends State<DiscoverPlaylistRail> {
                 if (index == playlists.length) {
                   return SizedBox(
                     width: coverSize,
-                    child: Material(
-                      color: tokens.colors.surface,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: tokens.shape.rMd,
-                        side: home.cardBorder,
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: NoraSkeletonGroup(
-                        label: '正在预加载推荐歌单',
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            NoraSkeletonBox(
-                              height: coverSize,
-                              borderRadius: tokens.shape.rMd,
+                    child: NoraSkeletonGroup(
+                      label: '正在预加载推荐歌单',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          NoraSkeletonBox(
+                            width: coverSize,
+                            height: coverSize,
+                            borderRadius: BorderRadius.circular(
+                              tokens.space.lg,
                             ),
-                            Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: tokens.space.sm + tokens.space.xxs,
-                                vertical: tokens.space.sm,
-                              ),
-                              child: NoraSkeletonLine(
-                                widthFactors: const [0.6],
-                                style: tokens.typo.bodyStrong,
-                              ),
+                          ),
+                          SizedBox(height: tokens.space.sm),
+                          NoraSkeletonLine(
+                            widthFactors: const [0.82, 0.52],
+                            style: DiscoverPlaylistCoverTile.titleStyleOf(
+                              tokens,
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                   );
@@ -592,17 +670,19 @@ class DiscoverPlaylistCoverTile extends ConsumerWidget {
   final String source;
   final double coverSize;
 
+  static TextStyle titleStyleOf(NoraThemeTokens tokens) =>
+      tokens.typo.body.copyWith(
+        fontSize: 13.5,
+        fontWeight: FontWeight.w500,
+        height: 1.3,
+        color: tokens.colors.textPrimary,
+      );
+
   static double tileHeight(BuildContext context, double coverSize) {
     final tokens = NoraThemeTokens.of(context);
-    final home = NoraHomeTokens.of(context);
-    final titleHeight = _lineHeight(
-      context,
-      tokens.typo.bodyStrong,
-    ).ceilToDouble();
-    return coverSize +
-        titleHeight +
-        tokens.space.sm * 2 +
-        home.cardBorder.width * 2;
+    final twoLineHeight =
+        _lineHeight(context, titleStyleOf(tokens)).ceilToDouble() * 2;
+    return coverSize + tokens.space.sm + twoLineHeight;
   }
 
   @override
@@ -611,28 +691,31 @@ class DiscoverPlaylistCoverTile extends ConsumerWidget {
     final home = NoraHomeTokens.of(context);
     final image = playlist.coverUrl;
     final sourceCode = playlist.sourceCode ?? SourceCode(source);
+    final coverRadius = BorderRadius.circular(tokens.space.lg);
     return Semantics(
       button: true,
       child: SizedBox(
         width: coverSize,
         child: Material(
-          color: tokens.colors.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: tokens.shape.rMd,
-            side: home.cardBorder,
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Stack(
-            children: [
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ExcludeSemantics(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: coverRadius,
+            onTap: () => context.push(_playlistLocation(playlist, source)),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ExcludeSemantics(
+                  child: DecoratedBox(
+                    position: DecorationPosition.foreground,
+                    decoration: BoxDecoration(
+                      borderRadius: coverRadius,
+                      border: Border.fromBorderSide(home.cardBorder),
+                    ),
                     child: CoverImage(
                       semanticLabel: '',
                       size: coverSize,
-                      borderRadius: BorderRadius.zero,
+                      borderRadius: coverRadius,
                       image: image == null
                           ? null
                           : catalogCover(
@@ -643,32 +726,19 @@ class DiscoverPlaylistCoverTile extends ConsumerWidget {
                             ),
                     ),
                   ),
-                  Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: tokens.space.sm + tokens.space.xxs,
-                      vertical: tokens.space.sm,
-                    ),
-                    child: Text(
-                      playlist.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: tokens.typo.bodyStrong.copyWith(
-                        color: tokens.colors.textPrimary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              Positioned.fill(
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: InkWell(
-                    onTap: () =>
-                        context.push(_playlistLocation(playlist, source)),
+                ),
+                SizedBox(height: tokens.space.sm),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: tokens.space.xxs),
+                  child: Text(
+                    playlist.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: titleStyleOf(tokens),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -715,7 +785,9 @@ class DiscoverChartsSliver extends StatelessWidget {
                             Expanded(
                               child: NoraSkeletonBox(
                                 height: cardHeight,
-                                borderRadius: home.cardRadius,
+                                borderRadius: BorderRadius.circular(
+                                  NoraThemeTokens.of(context).space.lg,
+                                ),
                               ),
                             ),
                         ],
@@ -855,11 +927,12 @@ class _DiscoverChartPosterCardState
     final (gradStart, gradEnd) =
         fallbackPalettes[widget.paletteIndex % fallbackPalettes.length];
 
+    final posterRadius = BorderRadius.circular(tokens.space.lg);
     return Semantics(
       button: true,
       label: chart.title,
       child: ClipRRect(
-        borderRadius: home.cardRadius,
+        borderRadius: posterRadius,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -886,12 +959,12 @@ class _DiscoverChartPosterCardState
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
+                    scrim.withValues(alpha: 0.04),
                     scrim.withValues(alpha: 0.08),
-                    scrim.withValues(alpha: 0.12),
-                    scrim.withValues(alpha: 0.48),
+                    scrim.withValues(alpha: 0.50),
                     scrim.withValues(alpha: 0.88),
                   ],
-                  stops: const [0, 0.42, 0.72, 1],
+                  stops: const [0, 0.46, 0.74, 1],
                 ),
               ),
             ),
@@ -901,14 +974,14 @@ class _DiscoverChartPosterCardState
                 onTap: () =>
                     context.push(_playlistLocation(chart, widget.source)),
                 child: Padding(
-                  padding: EdgeInsets.all(tokens.space.md + 2),
+                  padding: EdgeInsets.all(tokens.space.md),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.end,
-                        spacing: tokens.space.sm,
+                        spacing: tokens.space.xs,
                         children: [
                           Expanded(
                             child: Text(
@@ -916,34 +989,84 @@ class _DiscoverChartPosterCardState
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: tokens.typo.bodyStrong.copyWith(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                                height: 1.24,
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w600,
+                                height: 1.22,
                                 color: ink,
                               ),
                             ),
                           ),
-                          Material(
-                            color: ink.withValues(alpha: 0.92),
-                            shape: const CircleBorder(),
-                            child: InkWell(
-                              customBorder: const CircleBorder(),
-                              onTap: _playChart,
-                              child: SizedBox.square(
-                                dimension: 34,
-                                child: Center(
-                                  child: _starting
-                                      ? SizedBox.square(
-                                          dimension: 14,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: scrim.withValues(alpha: 1),
+                          Semantics(
+                            button: true,
+                            label: _starting
+                                ? '正在加载 ${chart.title}'
+                                : '播放 ${chart.title}',
+                            child: NoraButtonScale(
+                              enabled: !_starting,
+                              pressScale: MotionTokens.standard.iconPressScale,
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: _playChart,
+                                child: SizedBox.square(
+                                  dimension: tokens.heights.touchTarget,
+                                  child: Align(
+                                    alignment: AlignmentDirectional.bottomEnd,
+                                    child: Material(
+                                      color: ink.withValues(alpha: 0.94),
+                                      elevation: 1.5,
+                                      shadowColor: scrim.withValues(
+                                        alpha: 0.30,
+                                      ),
+                                      shape: const CircleBorder(),
+                                      child: SizedBox.square(
+                                        dimension: 34,
+                                        child: Center(
+                                          child: AnimatedSwitcher(
+                                            duration: MotionDurations.resolve(
+                                              context,
+                                              MotionDurations.micro,
+                                            ),
+                                            switchInCurve: MotionCurves.micro,
+                                            switchOutCurve: MotionCurves.micro,
+                                            transitionBuilder:
+                                                (child, animation) =>
+                                                    FadeTransition(
+                                                      opacity: animation,
+                                                      child: ScaleTransition(
+                                                        scale: Tween<double>(
+                                                          begin: 0.84,
+                                                          end: 1.0,
+                                                        ).animate(animation),
+                                                        child: child,
+                                                      ),
+                                                    ),
+                                            child: _starting
+                                                ? SizedBox.square(
+                                                    key: const ValueKey(
+                                                      'loading',
+                                                    ),
+                                                    dimension: 14,
+                                                    child:
+                                                        CircularProgressIndicator(
+                                                          strokeWidth: 2,
+                                                          color: scrim
+                                                              .withValues(
+                                                                alpha: 1,
+                                                              ),
+                                                        ),
+                                                  )
+                                                : NoraFloatingPlayIcon(
+                                                    key: const ValueKey('play'),
+                                                    size: tokens.heights.iconMd,
+                                                    color: scrim.withValues(
+                                                      alpha: 1,
+                                                    ),
+                                                  ),
                                           ),
-                                        )
-                                      : NoraFloatingPlayIcon(
-                                          size: tokens.heights.iconMd,
-                                          color: scrim.withValues(alpha: 1),
                                         ),
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
@@ -958,7 +1081,7 @@ class _DiscoverChartPosterCardState
             IgnorePointer(
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  borderRadius: home.cardRadius,
+                  borderRadius: posterRadius,
                   border: Border.fromBorderSide(home.cardBorder),
                 ),
               ),

@@ -34,10 +34,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.mynora.noramusic.lx.LxHostGateway
-import top.mynora.noramusic.lx.LxRuntimeEventApi
-import top.mynora.noramusic.network.RequestBudgetApi
-import top.mynora.noramusic.network.RequestBudgetHost
 import java.io.File
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
@@ -60,7 +56,6 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private var multicast: WifiManager.MulticastLock? = null
-    private var gateway: LxHostGateway? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingImagePickResult: MethodChannel.Result? = null
     private var pendingInstallFile: File? = null
@@ -82,27 +77,7 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        if (!flutterEngine.plugins.has(AudioEffectsPlugin::class.java)) {
-            flutterEngine.plugins.add(AudioEffectsPlugin())
-        }
-        if (!flutterEngine.plugins.has(AudioRoutePlugin::class.java)) {
-            flutterEngine.plugins.add(AudioRoutePlugin())
-        }
-        if (!flutterEngine.plugins.has(DownloadTagPlugin::class.java)) {
-            flutterEngine.plugins.add(DownloadTagPlugin())
-        }
-        if (!flutterEngine.plugins.has(AudioCachePlugin::class.java)) {
-            flutterEngine.plugins.add(AudioCachePlugin())
-        }
         val messenger = flutterEngine.dartExecutor.binaryMessenger
-        RequestBudgetApi.setUp(messenger, RequestBudgetHost)
-
-        val eventApi = LxRuntimeEventApi(messenger)
-        val host = LxHostGateway(applicationContext) { dto ->
-            scope.launch { runCatching { eventApi.runtimeEvent(dto) } }
-        }
-        host.register(messenger)
-        gateway = host
 
         MethodChannel(messenger, "noramusic/system").setMethodCallHandler { call, result ->
             try {
@@ -927,8 +902,6 @@ class MainActivity : AudioServiceActivity() {
         pendingPermissionResult = null
         pendingImagePickResult?.error("ACTIVITY_DESTROYED", "Activity was destroyed", null)
         pendingImagePickResult = null
-        gateway?.dispose()
-        gateway = null
         speechRecognizer?.destroy()
         speechRecognizer = null
         speechAttemptId++
@@ -939,9 +912,4 @@ class MainActivity : AudioServiceActivity() {
         super.onDestroy()
     }
 
-    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
-        RequestBudgetHost.cancelOwner("dart")
-        RequestBudgetApi.setUp(flutterEngine.dartExecutor.binaryMessenger, null)
-        super.cleanUpFlutterEngine(flutterEngine)
-    }
 }
