@@ -1,108 +1,18 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/designsystem/glass/nora_floating_chrome.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
-import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/playlist_category.dart';
-import 'package:noramusic/domain/models/request_scope.dart';
-import 'package:noramusic/domain/models/song_key.dart';
-import 'package:noramusic/domain/services/platform_request_scheduler.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart'
     show catalogError;
+import 'package:noramusic/features/catalog/application/catalog_playlist_categories.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
-
-/// 按数据源缓存歌单分类的 autoDispose family provider。
-final playlistCategoriesProvider = NotifierProvider.autoDispose
-    .family<PlaylistCategoriesController, PlaylistCategoriesState, String>(
-      PlaylistCategoriesController.new,
-    );
-
-/// 分类加载状态：分类列表、加载中标志与错误；加载失败时保留旧列表供降级展示。
-class PlaylistCategoriesState {
-  /// 默认处于加载中、列表为空、无错误。
-  const PlaylistCategoriesState({
-    this.categories = const [],
-    this.loading = true,
-    this.error,
-  });
-  final List<PlaylistCategory> categories;
-  final bool loading;
-  final AppError? error;
-}
-
-/// 拉取指定数据源歌单分类的控制器；用 generation 代数加取消信号丢弃过期结果。
-class PlaylistCategoriesController extends Notifier<PlaylistCategoriesState> {
-  /// family 参数 source：目标数据源代码。
-  PlaylistCategoriesController(this.source);
-  final String source;
-  CancellationSignal? _cancel;
-  int _generation = 0;
-
-  /// watch 目录仓库以便音源配置变化时自动重建；
-  /// 用 microtask 把首次加载推迟到 build 返回之后，避免在 build 中同步改 state。
-  @override
-  PlaylistCategoriesState build() {
-    ref.watch(musicCatalogRepositoryProvider);
-    ref.onDispose(() {
-      _generation++;
-      _cancel?.cancel();
-    });
-    final generation = _generation;
-    scheduleMicrotask(() {
-      if (ref.mounted && generation == _generation) _load(false);
-    });
-    return const PlaylistCategoriesState();
-  }
-
-  /// 强制刷新分类列表（下拉刷新与失败重试共用）。
-  Future<void> refresh() => _load(true);
-
-  /// 加载分类：递增 generation 并取消上一次请求，保证只有最后一次的结果能写入 state；
-  /// 失败时保留旧分类、只更新错误信息；15 秒 deadline 防止请求悬挂。
-  Future<void> _load(bool forceRefresh) async {
-    if (!ref.mounted) return;
-    final generation = ++_generation;
-    _cancel?.cancel();
-    final cancel = _cancel = CancellationSignal();
-    final previous = state;
-    final scope = RequestScope(
-      requestId: 'playlist-categories-$source',
-      generation: generation,
-      cancellation: cancel,
-      forceRefresh: forceRefresh,
-      deadline: DateTime.now().toUtc().add(const Duration(seconds: 15)),
-    );
-    state = PlaylistCategoriesState(categories: previous.categories);
-    try {
-      final result = await RequestLifetime(scope).wait(
-        ref
-            .read(musicCatalogRepositoryProvider)
-            .playlistCategories(SourceCode(source), scope: scope),
-      );
-      if (ref.mounted && generation == _generation) {
-        state = PlaylistCategoriesState(categories: result, loading: false);
-      }
-    } catch (error) {
-      if (ref.mounted && generation == _generation) {
-        state = PlaylistCategoriesState(
-          categories: previous.categories,
-          loading: false,
-          error: catalogError(error),
-        );
-      }
-    } finally {
-      cancel.cancel();
-    }
-  }
-}
 
 /// 发现页分类胶囊栏。保留源顺序，优先展示已标记为热门的分类。
 class PlaylistCategories extends ConsumerWidget {
@@ -127,25 +37,21 @@ class PlaylistCategories extends ConsumerWidget {
     final home = NoraHomeTokens.of(context);
     final touchTarget = math.max(44.0, tokens.heights.touchTarget);
     final state = ref.watch(playlistCategoriesProvider(source));
-    final unique = <String, PlaylistCategory>{};
-    for (final category in state.categories) {
-      final previous = unique[category.id];
-      unique[category.id] = PlaylistCategory(
-        id: category.id,
-        name: category.name,
-        group: category.group.isEmpty ? previous?.group ?? '' : category.group,
-        hot: category.hot || (previous?.hot ?? false),
-      );
+    final categories = state.value ?? const <PlaylistCategory>[];
+    final hot = categories.where((item) => item.hot).toList();
+    final visible = (hot.isEmpty ? categories : hot).take(8).toList();
+    final selectedItem = categories
+        .where((item) => item.id == selected)
+        .firstOrNull;
+    if (selectedItem != null && !visible.contains(selectedItem)) {
+      visible.insert(0, selectedItem);
     }
-    final hot = unique.values.where((item) => item.hot).toList();
-    final visible = (hot.isEmpty ? unique.values : hot)
-        .where((item) => item.id.isNotEmpty)
-        .take(8);
+    final error = state.error;
 
     final resolvedPadding = padding.resolve(Directionality.of(context));
 
     return NoraSkeletonTransition(
-      loading: state.loading && state.categories.isEmpty,
+      loading: state.isLoading && categories.isEmpty,
       skeleton: Padding(
         padding: padding,
         child: const ChipRowSkeleton(label: '加载歌单分类'),
@@ -158,12 +64,12 @@ class PlaylistCategories extends ConsumerWidget {
               Expanded(
                 child: NoraHorizontalFadeEdge(
                   fadeWidth: tokens.space.lg,
-                  showFade: state.categories.isNotEmpty,
+                  showFade: categories.isNotEmpty,
                   child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     padding: EdgeInsets.only(
                       left: resolvedPadding.left,
-                      right: state.categories.isNotEmpty
+                      right: categories.isNotEmpty
                           ? tokens.space.lg
                           : resolvedPadding.right,
                     ),
@@ -180,7 +86,7 @@ class PlaylistCategories extends ConsumerWidget {
                   ),
                 ),
               ),
-              if (state.categories.isNotEmpty)
+              if (categories.isNotEmpty)
                 Padding(
                   padding: EdgeInsets.only(
                     left: tokens.space.xs,
@@ -215,7 +121,7 @@ class PlaylistCategories extends ConsumerWidget {
                       HapticFeedback.lightImpact();
                       final result = await _showPlaylistCategorySheet(
                         context,
-                        categories: unique.values.toList(),
+                        categories: categories,
                         selected: selected,
                       );
                       if (result != null && context.mounted) onSelected(result);
@@ -224,15 +130,14 @@ class PlaylistCategories extends ConsumerWidget {
                 ),
             ],
           ),
-          if (state.error?.retryable == true)
+          if (error != null && catalogError(error).retryable)
             Padding(
               padding: padding,
               child: TextButton.icon(
                 icon: Icon(Icons.refresh_rounded, size: tokens.heights.iconSm),
                 label: const Text('分类加载失败，重试'),
-                onPressed: () => ref
-                    .read(playlistCategoriesProvider(source).notifier)
-                    .refresh(),
+                onPressed: () =>
+                    ref.invalidate(playlistCategoriesProvider(source)),
               ),
             ),
         ],

@@ -229,6 +229,7 @@ class AppRouter {
                       AppRoutePaths.discover,
                       builder: (_, state) => DiscoverPlaylistsPage(
                         initialCategory: state.uri.queryParameters['category'],
+                        initialCategorySource: state.uri.queryParameters['source'],
                       ),
                     ),
                     _page(

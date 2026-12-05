@@ -10,6 +10,7 @@ import 'package:noramusic/designsystem/fallback_image.dart';
 import 'package:noramusic/designsystem/glass/nora_floating_chrome.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
+import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
@@ -19,9 +20,11 @@ import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/routing/route_ids.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
-String _playlistLocation(Playlist playlist, String source) => RouteIds.playlist(
-  '${playlist.sourceCode?.value ?? source}:${Uri.encodeComponent(playlist.id)}',
-);
+String discoverPlaylistKey(Playlist playlist, String source) =>
+    '${playlist.sourceCode?.value ?? source}:${Uri.encodeComponent(playlist.id)}';
+
+String _playlistLocation(Playlist playlist, String source) =>
+    RouteIds.playlist(discoverPlaylistKey(playlist, source));
 
 double _lineHeight(BuildContext context, TextStyle style) =>
     MediaQuery.textScalerOf(context).scale(style.fontSize ?? 14) *
@@ -430,14 +433,12 @@ class DiscoverPlaylistRail extends StatefulWidget {
     required this.controller,
     required this.source,
     required this.padding,
-    this.excludedIds = const {},
   });
 
   final CatalogFeedState state;
   final CatalogFeedController controller;
   final String source;
   final EdgeInsets padding;
-  final Set<String> excludedIds;
 
   @override
   State<DiscoverPlaylistRail> createState() => _DiscoverPlaylistRailState();
@@ -448,19 +449,12 @@ class _DiscoverPlaylistRailState extends State<DiscoverPlaylistRail> {
 
   late final _scrollController = ScrollController()..addListener(_onScroll);
   bool _prefetchScheduled = false;
-  late bool _showSpotlightFallback = _onlySpotlightPlaylists;
-
-  bool get _onlySpotlightPlaylists => widget.state.playlists.every(
-    (playlist) => widget.excludedIds.contains(playlist.id),
-  );
 
   @override
   void didUpdateWidget(covariant DiscoverPlaylistRail oldWidget) {
     super.didUpdateWidget(oldWidget);
     final page = widget.state.pageInfo?.page;
     if (page == 1) {
-      // 首批只有焦点歌单时保留已展示的卡片，让后续歌单仍从右侧追加。
-      _showSpotlightFallback = _onlySpotlightPlaylists;
       if (widget.state != oldWidget.state) {
         _schedulePrefetch(onlyWhenRailFits: true);
       }
@@ -507,24 +501,13 @@ class _DiscoverPlaylistRailState extends State<DiscoverPlaylistRail> {
     super.dispose();
   }
 
-  List<Playlist> _visiblePlaylists() {
-    final seen = <String>{};
-    return [
-      for (final playlist in widget.state.playlists)
-        if ((_showSpotlightFallback ||
-                !widget.excludedIds.contains(playlist.id)) &&
-            seen.add(playlist.id))
-          playlist,
-    ];
-  }
-
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
     final home = NoraHomeTokens.of(context);
     final state = widget.state;
     final padding = widget.padding;
-    final playlists = _visiblePlaylists();
+    final playlists = state.playlists;
     return LayoutBuilder(
       builder: (context, constraints) {
         final viewportFromStart = math.max(
@@ -645,6 +628,9 @@ class _DiscoverPlaylistRailState extends State<DiscoverPlaylistRail> {
                   );
                 }
                 return DiscoverPlaylistCoverTile(
+                  key: ValueKey(
+                    discoverPlaylistKey(playlists[index], widget.source),
+                  ),
                   playlist: playlists[index],
                   source: widget.source,
                   coverSize: coverSize,
@@ -741,12 +727,17 @@ class _DiscoverPlaylistCoverTileState
     final coverSize = widget.coverSize;
     final image = playlist.coverUrl;
     final sourceCode = playlist.sourceCode ?? SourceCode(widget.source);
+    final sourceName = widget.source == 'all'
+        ? SourceChip.nameOf(sourceCode.value)
+        : null;
     final coverRadius = BorderRadius.circular(tokens.space.lg);
     final badgeText = DiscoverPlaylistCoverTile._badgeTextOf(playlist);
 
     return Semantics(
       button: true,
-      label: playlist.title,
+      label: sourceName == null
+          ? playlist.title
+          : '${playlist.title}，$sourceName',
       child: SizedBox(
         width: coverSize,
         child: Material(
@@ -825,6 +816,38 @@ class _DiscoverPlaylistCoverTileState
                                         ),
                                       ),
                                     ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (sourceName != null)
+                        PositionedDirectional(
+                          start: tokens.space.sm,
+                          bottom: tokens.space.sm,
+                          child: IgnorePointer(
+                            child: ExcludeSemantics(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: tokens.colors.scrim.withValues(
+                                    alpha: 0.7,
+                                  ),
+                                  borderRadius: home.pillRadius,
+                                ),
+                                child: Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: tokens.space.xs,
+                                    vertical: tokens.space.xxs,
+                                  ),
+                                  child: Text(
+                                    sourceName,
+                                    maxLines: 1,
+                                    textScaler: MediaQuery.textScalerOf(context)
+                                        .clamp(maxScaleFactor: 1.4),
+                                    style: tokens.typo.caption.copyWith(
+                                      color: tokens.colors.textOnAccent,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -999,6 +1022,7 @@ class DiscoverChartsSliver extends StatelessWidget {
                 width: posterWidth,
                 height: posterHeight,
                 child: DiscoverChartPosterCard(
+                  key: ValueKey(discoverPlaylistKey(charts[index], source)),
                   chart: charts[index],
                   source: source,
                   paletteIndex: index,
@@ -1126,12 +1150,15 @@ class _DiscoverChartPosterCardState
         editorialPalettes[widget.paletteIndex % editorialPalettes.length];
 
     final posterRadius = BorderRadius.circular(tokens.space.xl);
-    final tagLabel = _chartStatusTag(chart.title);
+    final showSource = widget.source == 'all';
+    final tagLabel = showSource
+        ? SourceChip.nameOf(sourceCode.value)
+        : _chartStatusTag(chart.title);
     final subLabel = _chartShortSubtitle(chart.title);
 
     return Semantics(
       button: true,
-      label: chart.title,
+      label: showSource ? '${chart.title}，$tagLabel' : chart.title,
       child: ClipRRect(
         borderRadius: posterRadius,
         child: Stack(
@@ -1204,7 +1231,6 @@ class _DiscoverChartPosterCardState
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      // 顶部：更新状态胶囊标签（避免与底部主标题重复）
                       DecoratedBox(
                         decoration: BoxDecoration(
                           color: Colors.white.withValues(alpha: 0.20),

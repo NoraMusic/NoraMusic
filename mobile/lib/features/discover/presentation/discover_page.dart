@@ -13,14 +13,13 @@ import 'package:noramusic/designsystem/source_picker_sheet.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
+import 'package:noramusic/features/catalog/application/catalog_playlist_categories.dart';
 import 'package:noramusic/features/catalog/application/catalog_search.dart';
 import 'package:noramusic/features/discover/application/discover_roaming.dart';
 import 'package:noramusic/features/discover/presentation/discover_category_roam.dart';
 import 'package:noramusic/features/discover/presentation/discover_feed_sections.dart';
 import 'package:noramusic/features/discover/presentation/discover_notifier.dart';
 import 'package:noramusic/features/discover/presentation/discover_roaming_card.dart';
-import 'package:noramusic/features/discover/presentation/playlist_categories.dart';
-import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:noramusic/routing/route_ids.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
@@ -238,11 +237,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
-    final source = ref.watch(discoverSourceProvider);
-    final defaultPlatform = ref.watch(
-      settingsProvider.select((settings) => settings.defaultPlatform),
-    );
-    final feedSource = discoveryCatalogSource(source, defaultPlatform);
+    final feedSource = ref.watch(discoverSourceProvider);
     if (_lastFeedSource != feedSource) {
       _lastFeedSource = feedSource;
       _visibleCategoryCount = _categoryBatchSize;
@@ -264,7 +259,8 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
         ? null
         : ref.watch(catalogFeedProvider(chartQuery));
     final categoriesState = ref.watch(playlistCategoriesProvider(feedSource));
-    final roamCategories = orderedRoamCategories(categoriesState.categories);
+    final roamCategories = orderedRoamCategories(categoriesState.value ?? []);
+    final categoryError = categoriesState.error;
     final shownCategories = math.min(
       _visibleCategoryCount,
       roamCategories.length,
@@ -276,9 +272,13 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
       await Future.wait([
         for (final query in {spotlightQuery, ?chartQuery})
           ref.read(catalogFeedProvider(query).notifier).refresh(),
-        ref.read(playlistCategoriesProvider(feedSource).notifier).refresh(),
+        ref
+            .refresh(playlistCategoriesProvider(feedSource).future)
+            .then<void>((_) {}, onError: (Object _) {}),
       ]);
-      await ref.read(discoverRoamingProvider(feedSource).notifier).refresh();
+      if (mounted && ref.read(discoverSourceProvider) == feedSource) {
+        await ref.read(discoverRoamingProvider(feedSource).notifier).refresh();
+      }
     }
 
     return Scaffold(
@@ -286,22 +286,22 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
       backgroundColor: tokens.colors.canvas,
       body: NoraFloatingHeader(
         leading: _DiscoverSearch(
-          source: source,
+          source: feedSource,
           onSourceTap: (anchorContext) => showSourcePickerSheet(
             context,
             anchorContext: anchorContext,
             sources: catalogSearchSources,
-            current: source,
+            current: feedSource,
             onSelect: ref.read(discoverSourceProvider.notifier).set,
           ),
           onSearchTap: () =>
-              context.push(RouteIds.search('', sourceCode: source)),
+              context.push(RouteIds.search('', sourceCode: feedSource)),
         ),
         actions: [
           NoraFloatingHeaderAction(
             icon: Icons.auto_awesome_rounded,
             tooltip: 'AI 灵感电台',
-            onPressed: () => _showAiRadioSheet(context, source),
+            onPressed: () => _showAiRadioSheet(context, feedSource),
           ),
         ],
         body: LayoutBuilder(
@@ -395,17 +395,21 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                     DiscoverCategoryRoamSliver(
                       categories: roamCategories,
                       visibleCount: _visibleCategoryCount,
-                      loading: categoriesState.loading,
-                      error: categoriesState.error,
-                      source: feedSource,
+                      loading: categoriesState.isLoading,
+                      error: categoryError == null
+                          ? null
+                          : catalogError(categoryError),
                       padding: insets,
-                      onRetry: () => ref
-                          .read(playlistCategoriesProvider(feedSource).notifier)
-                          .refresh(),
+                      onRetry: () => ref.invalidate(
+                        playlistCategoriesProvider(feedSource),
+                      ),
                       onCategoryTap: (category) => context.push(
                         Uri(
                           path: '/discover/playlists',
-                          queryParameters: {'category': category.id},
+                          queryParameters: {
+                            'category': category.id,
+                            'source': feedSource,
+                          },
                         ).toString(),
                       ),
                     ),

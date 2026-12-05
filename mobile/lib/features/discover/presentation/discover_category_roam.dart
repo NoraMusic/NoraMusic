@@ -8,27 +8,15 @@ import 'package:noramusic/designsystem/glass/nora_floating_chrome.dart';
 import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/playlist_category.dart';
-import 'package:noramusic/domain/models/song_key.dart';
-import 'package:noramusic/features/catalog/application/catalog_feed.dart';
+import 'package:noramusic/features/catalog/application/catalog_playlist_categories.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
 import 'package:noramusic/features/discover/presentation/discover_feed_sections.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
-/// 将歌单分类接口结果去重并按高频专区/主题优先排序，供「分类漫游」分批渐进展示。
+/// 优先展示热门分类；聚合时把多个平台共有的热门分类排在前面。
 List<PlaylistCategory> orderedRoamCategories(List<PlaylistCategory> raw) {
-  final unique = <String, PlaylistCategory>{};
-  for (final category in raw) {
-    if (category.id.trim().isEmpty || category.name.trim().isEmpty) continue;
-    final previous = unique[category.id];
-    unique[category.id] = PlaylistCategory(
-      id: category.id,
-      name: category.name.trim(),
-      group: category.group.isEmpty ? (previous?.group ?? '') : category.group,
-      hot: category.hot || (previous?.hot ?? false),
-    );
-  }
-
   int priorityOf(PlaylistCategory c) {
+    if (c.hot && c.sourceIds.length > 1) return -1;
     if (c.group.contains('专区') && c.hot) return 0;
     if (c.hot) return 1;
     if (c.group.contains('专区')) return 2;
@@ -36,12 +24,11 @@ List<PlaylistCategory> orderedRoamCategories(List<PlaylistCategory> raw) {
     return 4;
   }
 
-  final indexed = unique.values.toList().asMap().entries.toList();
-  indexed.sort((a, b) {
-    final p = priorityOf(a.value).compareTo(priorityOf(b.value));
-    return p != 0 ? p : a.key.compareTo(b.key);
-  });
-  return [for (final entry in indexed) entry.value];
+  return [
+    for (final priority in [-1, 0, 1, 2, 3, 4])
+      for (final category in raw)
+        if (priorityOf(category) == priority) category,
+  ];
 }
 
 /// 「分类漫游」区域头部：仅保留左侧标题。
@@ -70,7 +57,6 @@ class DiscoverCategoryRoamSliver extends StatelessWidget {
     required this.visibleCount,
     required this.loading,
     required this.error,
-    required this.source,
     required this.padding,
     required this.onRetry,
     required this.onCategoryTap,
@@ -80,7 +66,6 @@ class DiscoverCategoryRoamSliver extends StatelessWidget {
   final int visibleCount;
   final bool loading;
   final AppError? error;
-  final String source;
   final EdgeInsets padding;
   final VoidCallback onRetry;
   final ValueChanged<PlaylistCategory> onCategoryTap;
@@ -142,7 +127,6 @@ class DiscoverCategoryRoamSliver extends StatelessWidget {
             key: ValueKey('roam-cat-${category.id}'),
             category: category,
             index: index,
-            source: source,
             onTap: () {
               HapticFeedback.lightImpact();
               onCategoryTap(category);
@@ -220,13 +204,11 @@ class _DuotoneCategoryCard extends ConsumerWidget {
     super.key,
     required this.category,
     required this.index,
-    required this.source,
     required this.onTap,
   });
 
   final PlaylistCategory category;
   final int index;
-  final String source;
   final VoidCallback onTap;
 
   // 低饱和高级莫兰迪 8 色板（与上方「私人漫游」「排行榜」的烟熏质感同源）。
@@ -317,15 +299,13 @@ class _DuotoneCategoryCard extends ConsumerWidget {
     final darkerShade = Color.lerp(baseColor, Colors.black, 0.16)!;
     final radius = BorderRadius.circular(16);
 
-    final coverUrl = ref
-        .watch(categoryCoverProvider((source: source, categoryId: category.id)))
-        .value;
-    final coverImage = coverUrl == null
+    final cover = ref.watch(categoryCoverProvider(category)).value;
+    final coverImage = cover == null
         ? null
         : catalogCover(
             ref,
-            coverUrl,
-            SourceCode(source),
+            cover.url,
+            cover.source,
             preferHighResolution: true,
           );
     final duotoneTint = Color.lerp(baseColor, Colors.white, 0.30)!;

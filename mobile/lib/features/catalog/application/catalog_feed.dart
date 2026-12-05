@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
-import 'package:noramusic/features/catalog/application/catalog_search.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/cover_resource.dart';
@@ -11,6 +10,9 @@ import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/services/platform_request_scheduler.dart';
+import 'package:noramusic/features/catalog/application/catalog_discovery.dart';
+import 'package:noramusic/features/catalog/application/catalog_playlist_categories.dart';
+import 'package:noramusic/features/catalog/application/catalog_search.dart';
 
 /// 信息流加载的内容类型：推荐歌单、搜索结果、单个歌单曲目、榜单列表。
 enum CatalogFeedKind { recommendations, search, playlist, charts }
@@ -42,14 +44,14 @@ CatalogFeedQuery recommendationsQuery(
   maxPages: maxPages,
 );
 
-/// 构造榜单查询，首页预览默认每页 3 条。
-CatalogFeedQuery chartsQuery(String source, {int pageSize = 3}) => (
+/// 构造榜单查询。首页聚合预览留出 6 个位置，方便各平台各展示一条。
+CatalogFeedQuery chartsQuery(String source, {int? pageSize}) => (
   kind: CatalogFeedKind.charts,
   source: source,
   value: '',
   type: SearchType.track,
   sort: CatalogSort.hot,
-  pageSize: pageSize,
+  pageSize: pageSize ?? (source == 'all' ? 6 : 3),
   maxPages: null,
 );
 
@@ -104,6 +106,7 @@ final class CatalogFeedState {
   final bool stale;
   final DateTime? fetchedAt;
   final List<AppError> warnings;
+
   /// 是否已有任何可展示内容，决定出错时保留旧内容还是回落到空态。
   bool get hasContent =>
       tracks.isNotEmpty ||
@@ -131,11 +134,19 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
   final _pageFingerprints = <String>{};
   Map<SourceCode, CatalogSearchPosition?>? _searchNextPages;
   Map<SourceCode, List<Track>> _searchBufferedTracks = const {};
+  CatalogDiscoveryPosition? _discoveryPosition;
+  bool get _hasAggregateCategory =>
+      query.kind == CatalogFeedKind.recommendations &&
+      query.source == 'all' &&
+      query.value.isNotEmpty;
 
   /// 构建初始加载态并在微任务里发起首屏加载；销毁时递增世代号取消在途请求。
   @override
   CatalogFeedState build() {
     ref.watch(musicCatalogRepositoryProvider);
+    if (_hasAggregateCategory) {
+      ref.watch(playlistCategoriesProvider(query.source).future);
+    }
     final generation = ++_generation;
     ref.onDispose(() {
       _generation++;
@@ -146,14 +157,23 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
         if (ref.mounted && generation == _generation) return _load();
       }),
     );
-    return const CatalogFeedState();
+    return (_hasAggregateCategory ? stateOrNull : null) ??
+        const CatalogFeedState();
   }
 
   /// 强制刷新首页数据，绕过缓存。
   Future<void> refresh() => _load(refresh: true);
+
   /// 重试上次失败的那一步（翻页失败重翻，否则重取首屏）；正在加载时忽略。
   Future<void> retry() async {
     if (state.loading) return;
+    if (_hasAggregateCategory) {
+      final categories = playlistCategoriesProvider(query.source);
+      if (ref.read(categories).hasError) {
+        ref.invalidate(categories);
+        return;
+      }
+    }
     await _load(more: _failedMore, refresh: _failedRefresh);
   }
 
@@ -176,13 +196,6 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
     final generation = ++_generation;
     final previous = state;
     final page = more ? (previous.pageInfo?.page ?? 0) + 1 : 1;
-    final scope = RequestScope(
-      requestId: 'catalog-${query.kind.name}-$generation',
-      generation: generation,
-      cancellation: cancel,
-      deadline: DateTime.now().toUtc().add(const Duration(seconds: 15)),
-      forceRefresh: refresh,
-    );
     state = CatalogFeedState(
       tracks: previous.tracks,
       artists: previous.artists,
@@ -195,6 +208,37 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
       warnings: previous.warnings,
     );
     try {
+      // 打开分类链接时，分类和歌单列表分别使用各自的请求时限。
+      Map<SourceCode, String>? categoryIds;
+      if (_hasAggregateCategory && (!more || _discoveryPosition == null)) {
+        final categories = await ref.read(
+          playlistCategoriesProvider(query.source).future,
+        );
+        if (!ref.mounted || generation != _generation || cancel.isCancelled) {
+          return;
+        }
+        categoryIds = categories
+            .where((category) => category.id == query.value)
+            .firstOrNull
+            ?.sourceIds;
+        if (categoryIds == null) {
+          throw const CatalogException(
+            AppError(
+              code: ErrorCodes.trackNotFound,
+              message: '暂无此分类，可以下拉刷新或选择其他分类',
+              kind: AppErrorKind.notFound,
+              retryable: false,
+            ),
+          );
+        }
+      }
+      final scope = RequestScope(
+        requestId: 'catalog-${query.kind.name}-$generation',
+        generation: generation,
+        cancellation: cancel,
+        deadline: DateTime.now().toUtc().add(const Duration(seconds: 15)),
+        forceRefresh: refresh,
+      );
       final repository = ref.read(musicCatalogRepositoryProvider);
       final source = SourceCode(query.source);
       var tracks = <Track>[];
@@ -207,35 +251,61 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
       var warnings = <AppError>[];
       Map<SourceCode, CatalogSearchPosition?>? searchNextPages;
       Map<SourceCode, List<Track>>? searchBufferedTracks;
+      CatalogDiscoveryPosition? discoveryPosition;
       final lifetime = RequestLifetime(scope);
       switch (query.kind) {
-        case CatalogFeedKind.recommendations:
-          final result = await lifetime.wait(
-            repository.recommendedPlaylists(
-              CatalogListRequest(
-                source: source,
-                page: PageRequest(page: page, pageSize: query.pageSize),
-                sort: query.sort,
-                category: query.value.isEmpty ? null : query.value,
-              ),
+        case CatalogFeedKind.recommendations || CatalogFeedKind.charts:
+          final isCharts = query.kind == CatalogFeedKind.charts;
+          final fetch = isCharts
+              ? repository.charts
+              : repository.recommendedPlaylists;
+          final CatalogPage<Playlist> result;
+          if (query.source == 'all') {
+            final position = more ? _discoveryPosition : null;
+            final sources = position != null
+                ? const <SourceCode>[]
+                : discoverySources(
+                        repository,
+                        ref
+                            .read(musicPlatformRegistryProvider)
+                            .registeredSources,
+                        (capabilities) => isCharts
+                            ? capabilities.charts
+                            : capabilities.recommendedPlaylists &&
+                                  supportsRecommendationSort(
+                                    capabilities.sourceCode,
+                                    query.sort,
+                                  ),
+                      )
+                      .where(
+                        (source) => categoryIds?.containsKey(source) ?? true,
+                      )
+                      .toList();
+            final aggregate = await loadDiscoveryPlaylists(
+              fetch: fetch,
+              sources: sources,
               scope: scope,
-            ),
-          );
-          playlists = result.items;
-          info = result.pageInfo;
-          fetchedAt = result.fetchedAt;
-          stale = result.stale;
-          warnings = result.warnings;
-        case CatalogFeedKind.charts:
-          final result = await lifetime.wait(
-            repository.charts(
-              CatalogListRequest(
-                source: source,
-                page: PageRequest(page: page, pageSize: query.pageSize),
+              page: page,
+              pageSize: query.pageSize,
+              sort: query.sort,
+              categoryIds: categoryIds,
+              position: position,
+            );
+            result = aggregate.page;
+            discoveryPosition = aggregate.next;
+          } else {
+            result = await lifetime.wait(
+              fetch(
+                CatalogListRequest(
+                  source: source,
+                  page: PageRequest(page: page, pageSize: query.pageSize),
+                  sort: query.sort,
+                  category: query.value.isEmpty ? null : query.value,
+                ),
+                scope: scope,
               ),
-              scope: scope,
-            ),
-          );
+            );
+          }
           playlists = result.items;
           info = result.pageInfo;
           fetchedAt = result.fetchedAt;
@@ -393,6 +463,7 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
         _searchNextPages = searchNextPages;
         _searchBufferedTracks = searchBufferedTracks ?? const {};
       }
+      _discoveryPosition = discoveryPosition;
       if (info.providerPageFingerprint case final String fingerprint) {
         _pageFingerprints.add(fingerprint);
       }
@@ -541,48 +612,6 @@ final playlistPlaybackLoaderProvider =
         };
       },
     );
-
-/// 分类卡片代表封面：按 `(source, categoryId)` 拉取该分类下前 6 张热门歌单封面，
-/// 按分类 ID 稳定错位选取以避免相邻分类撞图，优先级设为 metadata 并复用目录缓存。
-final categoryCoverProvider = FutureProvider.autoDispose
-    .family<Uri?, ({String source, String categoryId})>((ref, key) async {
-      final repository = ref.watch(musicCatalogRepositoryProvider);
-      final cancellation = CancellationSignal();
-      ref.onDispose(cancellation.cancel);
-      final scope = RequestScope(
-        requestId: 'category-cover-${key.source}-${key.categoryId}',
-        priority: RequestPriority.metadata,
-        generation: 0,
-        deadline: DateTime.now().toUtc().add(const Duration(seconds: 10)),
-        cancellation: cancellation,
-      );
-      try {
-        final lifetime = RequestLifetime(scope);
-        await lifetime.wait(SchedulerBinding.instance.endOfFrame);
-        lifetime.check();
-        final page = await lifetime.wait(
-          repository.recommendedPlaylists(
-            CatalogListRequest(
-              source: SourceCode(key.source),
-              page: PageRequest(page: 1, pageSize: 6),
-              sort: CatalogSort.hot,
-              category: key.categoryId,
-            ),
-            scope: scope,
-          ),
-        );
-        final covers = [
-          for (final item in page.items)
-            if (item.coverUrl != null) item.coverUrl!,
-        ];
-        if (covers.isEmpty) return null;
-        return covers[key.categoryId.hashCode.abs() % covers.length];
-      } catch (_) {
-        return null;
-      } finally {
-        cancellation.cancel();
-      }
-    });
 
 /// 曲目的补充封面来源：平台不支持独立封面时直接返回空；否则等内容帧渲染结束后才发起
 /// 封面请求（优先级 metadata），把带宽和首屏留给列表本身。

@@ -7,14 +7,23 @@ import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
+import 'package:noramusic/features/catalog/application/catalog_discovery.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 
-final discoverSupportsChartsProvider = Provider.family<bool, String>(
-  (ref, source) => ref
-      .watch(musicCatalogRepositoryProvider)
-      .capabilities(SourceCode(source))
-      .charts,
-);
+final discoverSupportsChartsProvider = Provider.family<bool, String>((
+  ref,
+  source,
+) {
+  final repository = ref.watch(musicCatalogRepositoryProvider);
+  if (source != 'all') {
+    return repository.capabilities(SourceCode(source)).charts;
+  }
+  return discoverySources(
+    repository,
+    ref.watch(musicPlatformRegistryProvider).registeredSources,
+    (capabilities) => capabilities.charts,
+  ).isNotEmpty;
+});
 
 /// 发现页「私人漫游」状态：从当前选中音源的热门歌单与榜单中抽样并打乱曲目。
 @immutable
@@ -70,12 +79,13 @@ class DiscoverRoamingNotifier extends Notifier<DiscoverRoamingState> {
     final hasCandidates =
         hotState.playlists.isNotEmpty || chartState.playlists.isNotEmpty;
     final feedsLoading = hotState.loading || chartState.loading;
+    final canStart = hasCandidates && (feedSource != 'all' || !feedsLoading);
 
     if (stateOrNull case final existing?) {
       if (existing.tracks.isEmpty &&
           existing.errorMessage == null &&
           !_fetching &&
-          hasCandidates) {
+          canStart) {
         _fetching = true;
         Future.microtask(
           () => _loadPool(
@@ -98,7 +108,7 @@ class DiscoverRoamingNotifier extends Notifier<DiscoverRoamingState> {
       return existing;
     }
 
-    if (hasCandidates) {
+    if (canStart) {
       _fetching = true;
       Future.microtask(
         () => _loadPool(
@@ -228,7 +238,7 @@ class DiscoverRoamingNotifier extends Notifier<DiscoverRoamingState> {
 
       final fresh = <Track>[];
       for (final batch in batches) {
-        for (final track in batch) {
+        for (final track in feedSource == 'all' ? batch.take(12) : batch) {
           if (seen.add(track.key)) fresh.add(track);
         }
       }
@@ -281,14 +291,32 @@ class DiscoverRoamingNotifier extends Notifier<DiscoverRoamingState> {
     List<Playlist> hotPlaylists,
     List<Playlist> charts,
   ) {
+    final seenIds = <(SourceCode?, String)>{};
+    if (feedSource == 'all') {
+      final grouped = <SourceCode, List<Playlist>>{};
+      for (final item in [...hotPlaylists.take(12), ...charts]) {
+        final source = item.sourceCode;
+        if (source != null && seenIds.add((source, item.id))) {
+          (grouped[source] ??= []).add(item);
+        }
+      }
+      // 每个平台最多选一个歌单，避免少数平台的长歌单填满曲目池。
+      if (grouped.length > 1) {
+        final pools = grouped.values.toList()..shuffle(_random);
+        return [
+          for (final pool in pools.take(4)) pool[_random.nextInt(pool.length)],
+        ];
+      }
+      seenIds.clear();
+    }
+
     final result = <Playlist>[];
-    final seenIds = <String>{};
 
     void pickOne(List<Playlist> pool, int cap) {
       if (pool.isEmpty) return;
       final candidates = pool.take(cap).toList()..shuffle(_random);
       for (final item in candidates) {
-        if (seenIds.add(item.id)) {
+        if (seenIds.add((item.sourceCode, item.id))) {
           result.add(item);
           return;
         }

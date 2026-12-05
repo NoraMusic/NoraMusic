@@ -10,19 +10,24 @@ import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
+import 'package:noramusic/features/catalog/application/catalog_playlist_categories.dart';
 import 'package:noramusic/features/discover/application/discover_roaming.dart';
 import 'package:noramusic/features/discover/presentation/discover_feed_sections.dart';
 import 'package:noramusic/features/discover/presentation/discover_notifier.dart';
 import 'package:noramusic/features/discover/presentation/playlist_categories.dart';
-import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:noramusic/routing/route_pages.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 发现页「推荐歌单」二级页：承载「热门 / 最新」切换、全部分类筛选与双列歌单网格。
 class DiscoverPlaylistsPage extends ConsumerStatefulWidget {
-  const DiscoverPlaylistsPage({super.key, this.initialCategory});
+  const DiscoverPlaylistsPage({
+    super.key,
+    this.initialCategory,
+    this.initialCategorySource,
+  });
 
   final String? initialCategory;
+  final String? initialCategorySource;
 
   @override
   ConsumerState<DiscoverPlaylistsPage> createState() =>
@@ -31,16 +36,16 @@ class DiscoverPlaylistsPage extends ConsumerStatefulWidget {
 
 class _DiscoverPlaylistsPageState extends ConsumerState<DiscoverPlaylistsPage> {
   late String _category = widget.initialCategory ?? '';
-  String? _categorySource;
+  late String? _categorySource = widget.initialCategorySource;
   CatalogSort _sort = CatalogSort.hot;
 
   @override
   void didUpdateWidget(covariant DiscoverPlaylistsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.initialCategory != oldWidget.initialCategory &&
-        widget.initialCategory != null) {
-      _category = widget.initialCategory!;
-      _categorySource = null;
+    if (widget.initialCategory != oldWidget.initialCategory ||
+        widget.initialCategorySource != oldWidget.initialCategorySource) {
+      _category = widget.initialCategory ?? '';
+      _categorySource = widget.initialCategorySource;
     }
   }
 
@@ -49,11 +54,7 @@ class _DiscoverPlaylistsPageState extends ConsumerState<DiscoverPlaylistsPage> {
     final tokens = NoraThemeTokens.of(context);
     final home = NoraHomeTokens.of(context);
     final space = tokens.space;
-    final source = ref.watch(discoverSourceProvider);
-    final defaultPlatform = ref.watch(
-      settingsProvider.select((settings) => settings.defaultPlatform),
-    );
-    final feedSource = discoveryCatalogSource(source, defaultPlatform);
+    final feedSource = ref.watch(discoverSourceProvider);
     final supportsNewest = feedSource != SourceCode.qs.value;
     final category = (_categorySource == null || _categorySource == feedSource)
         ? _category
@@ -66,10 +67,19 @@ class _DiscoverPlaylistsPageState extends ConsumerState<DiscoverPlaylistsPage> {
     final state = ref.watch(catalogFeedProvider(query));
     final controller = ref.read(catalogFeedProvider(query).notifier);
 
-    Future<void> refresh() => Future.wait([
-      ref.read(playlistCategoriesProvider(feedSource).notifier).refresh(),
-      controller.refresh(),
-    ]);
+    Future<void> refresh() async {
+      final categories = ref
+          .refresh(playlistCategoriesProvider(feedSource).future)
+          .then<void>((_) {}, onError: (Object _) {});
+      if (feedSource == 'all' && category.isNotEmpty) {
+        await categories;
+        if (mounted && ref.read(discoverSourceProvider) == feedSource) {
+          await ref.read(catalogFeedProvider(query).notifier).refresh();
+        }
+      } else {
+        await Future.wait([categories, controller.refresh()]);
+      }
+    }
 
     return Scaffold(
       backgroundColor: tokens.colors.canvas,
@@ -168,6 +178,12 @@ class _DiscoverPlaylistsPageState extends ConsumerState<DiscoverPlaylistsPage> {
                       itemCount: state.playlists.length,
                       itemBuilder: (context, index) =>
                           DiscoverPlaylistCoverTile(
+                            key: ValueKey(
+                              discoverPlaylistKey(
+                                state.playlists[index],
+                                feedSource,
+                              ),
+                            ),
                             playlist: state.playlists[index],
                             source: feedSource,
                             coverSize: coverSize,
@@ -192,11 +208,7 @@ class DiscoverChartsPage extends ConsumerWidget {
     final tokens = NoraThemeTokens.of(context);
     final home = NoraHomeTokens.of(context);
     final space = tokens.space;
-    final source = ref.watch(discoverSourceProvider);
-    final defaultPlatform = ref.watch(
-      settingsProvider.select((settings) => settings.defaultPlatform),
-    );
-    final feedSource = discoveryCatalogSource(source, defaultPlatform);
+    final feedSource = ref.watch(discoverSourceProvider);
     if (!ref.watch(discoverSupportsChartsProvider(feedSource))) {
       return Scaffold(
         backgroundColor: tokens.colors.canvas,
@@ -295,6 +307,12 @@ class DiscoverChartsPage extends ConsumerWidget {
                       ),
                       itemCount: state.playlists.length,
                       itemBuilder: (context, index) => DiscoverChartPosterCard(
+                        key: ValueKey(
+                          discoverPlaylistKey(
+                            state.playlists[index],
+                            feedSource,
+                          ),
+                        ),
                         chart: state.playlists[index],
                         source: feedSource,
                         paletteIndex: index,
