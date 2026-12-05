@@ -32,7 +32,7 @@ class DiscoverPage extends ConsumerStatefulWidget {
 
 class _DiscoverPageState extends ConsumerState<DiscoverPage> {
   static const _categoryBatchSize = 6;
-  static const _loadMoreThreshold = 160.0;
+  static const _loadMoreThreshold = 200.0;
 
   int _visibleCategoryCount = _categoryBatchSize;
   bool _loadingMoreCategories = false;
@@ -49,7 +49,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
     if (_loadingMoreCategories || _visibleCategoryCount >= totalCount) return;
     setState(() => _loadingMoreCategories = true);
     _batchTimer?.cancel();
-    _batchTimer = Timer(const Duration(milliseconds: 220), () {
+    _batchTimer = Timer(const Duration(milliseconds: 180), () {
       if (!mounted) return;
       setState(() {
         _visibleCategoryCount = math.min(
@@ -381,12 +381,8 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                         top: home.sectionGap,
                         bottom: home.sectionTitleGap,
                       ),
-                      sliver: SliverToBoxAdapter(
-                        child: DiscoverCategoryRoamHeader(
-                          shownCount: shownCategories,
-                          totalCount: roamCategories.length,
-                          loading: categoriesState.loading,
-                        ),
+                      sliver: const SliverToBoxAdapter(
+                        child: DiscoverCategoryRoamHeader(),
                       ),
                     ),
                     DiscoverCategoryRoamSliver(
@@ -394,8 +390,6 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                       visibleCount: _visibleCategoryCount,
                       loading: categoriesState.loading,
                       error: categoriesState.error,
-                      coverPool: spotlight.playlists,
-                      source: feedSource,
                       padding: insets,
                       onRetry: () => ref
                           .read(playlistCategoriesProvider(feedSource).notifier)
@@ -414,8 +408,6 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                           shownCount: shownCategories,
                           totalCount: roamCategories.length,
                           loadingMore: _loadingMoreCategories,
-                          onLoadMoreTap: () =>
-                              _triggerLoadMoreCategories(roamCategories.length),
                         ),
                       ),
                     ),

@@ -1020,7 +1020,7 @@ class _HomeTabShellState extends ConsumerState<_HomeTabShell> {
                       alignment: Alignment.bottomCenter,
                       clipBehavior: Clip.none,
                       children: [
-                        // 底部柔和背景托底渐变，让彩色卡片在悬浮底栏后方平滑过渡而不抢夺文字对比度。
+                        // 底部柔和背景托底渐变，提高最下方 40px 不透明度，减少底层卡片在底栏和系统手势条后方透出的杂乱感。
                         Positioned.fill(
                           top: -space.lg,
                           child: IgnorePointer(
@@ -1041,8 +1041,13 @@ class _HomeTabShellState extends ConsumerState<_HomeTabShell> {
                                           ? 0.90
                                           : 0.88,
                                     ),
+                                    canvas.withValues(
+                                      alpha: tokens.brightness == Brightness.dark
+                                          ? 0.98
+                                          : 0.97,
+                                    ),
                                   ],
-                                  stops: const [0, 0.55, 1],
+                                  stops: const [0, 0.42, 0.72, 1],
                                 ),
                               ),
                             ),

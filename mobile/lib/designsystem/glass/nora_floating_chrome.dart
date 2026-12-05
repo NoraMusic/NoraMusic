@@ -3,7 +3,6 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
@@ -335,7 +334,7 @@ class _NoraFloatingHeaderState extends State<NoraFloatingHeader> {
 
   bool _handleScroll(ScrollNotification notification) {
     if (notification.depth == 0 && notification.metrics.axis == Axis.vertical) {
-      final scrolled = notification.metrics.pixels > 44.0;
+      final scrolled = notification.metrics.pixels > 4.0;
       if (scrolled != _scrolled) {
         setState(() => _scrolled = scrolled);
       }
@@ -353,7 +352,7 @@ class _NoraFloatingHeaderState extends State<NoraFloatingHeader> {
     final height = NoraFloatingHeader.heightOf(context);
     final enableBlur = NoraFloatingGlass.blurEnabledOf(context);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final fadeHeight = top + height + space.lg;
+    final barHeight = top + height + 10.0;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
@@ -374,51 +373,48 @@ class _NoraFloatingHeaderState extends State<NoraFloatingHeader> {
             onNotification: _handleScroll,
             child: widget.body,
           ),
-          // 顶部渐进模糊 + 背景渐变遮罩（Progressive Blur + Top Scrim）：
-          // 默认静止态完全透明，向下滚动超过 44px 后平滑显现，彻底避免卡片顶进状态栏或被搜索栏腰斩文字。
+          // iOS 原生风格「滚动浮现通栏毛玻璃顶栏」：
+          // 静止态（<= 4px）完全透明；滚动后（> 4px）从状态栏顶部到搜索栏底边下方 10px 平滑浮现通栏毛玻璃底板 + 0.5px 极细分割线。
           Positioned(
             top: 0,
             left: 0,
             right: 0,
-            height: fadeHeight,
+            height: barHeight,
             child: IgnorePointer(
               child: TweenAnimationBuilder<double>(
                 tween: Tween(end: _scrolled ? 1.0 : 0.0),
                 duration: reduceMotion
                     ? Duration.zero
-                    : const Duration(milliseconds: 220),
+                    : const Duration(milliseconds: 200),
                 curve: Curves.easeOutCubic,
                 builder: (context, t, _) {
                   if (t <= 0.001) return const SizedBox.shrink();
                   final canvas = tokens.colors.canvas;
-                  return Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      if (enableBlur)
-                        LiquidGlassScrollEdge(
-                          edge: LiquidGlassEdge.top,
-                          color: canvas.withValues(alpha: 0.12 * t),
-                          blur: 14.0 * t,
-                          curve: Curves.easeOut,
-                          blurCurve: Curves.easeInOut,
-                          style: LiquidGlassScrollEdgeStyle.soft,
-                        ),
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              canvas.withValues(alpha: 0.96 * t),
-                              canvas.withValues(alpha: 0.88 * t),
-                              canvas.withValues(alpha: 0.44 * t),
-                              canvas.withValues(alpha: 0.0),
-                            ],
-                            stops: const [0.0, 0.52, 0.78, 1.0],
-                          ),
+                  final panel = DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: canvas.withValues(
+                        alpha: (dark ? 0.88 : 0.90) * t,
+                      ),
+                      border: Border(
+                        bottom: BorderSide(
+                          color: dark
+                              ? Colors.white.withValues(alpha: 0.08 * t)
+                              : Colors.black.withValues(alpha: 0.06 * t),
+                          width: 0.5,
                         ),
                       ),
-                    ],
+                    ),
+                  );
+                  return ClipRect(
+                    child: enableBlur
+                        ? BackdropFilter(
+                            filter: ImageFilter.blur(
+                              sigmaX: 20.0 * t,
+                              sigmaY: 20.0 * t,
+                            ),
+                            child: panel,
+                          )
+                        : panel,
                   );
                 },
               ),

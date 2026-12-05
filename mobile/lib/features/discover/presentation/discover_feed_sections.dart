@@ -687,13 +687,13 @@ class DiscoverPlaylistCoverTile extends ConsumerStatefulWidget {
 
   static final _playCountPattern = RegExp(r'(\d+(?:\.\d+)?[万亿wW])');
 
-  static String _badgeTextOf(Playlist playlist) {
+  static String? _badgeTextOf(Playlist playlist) {
     final desc = playlist.description;
     if (desc != null && desc.isNotEmpty) {
       final match = _playCountPattern.firstMatch(desc);
-      if (match != null) return match.group(1)!;
+      if (match != null) return match.group(1);
     }
-    return '精选';
+    return null;
   }
 
   @override
@@ -786,50 +786,51 @@ class _DiscoverPlaylistCoverTileState
                           ),
                         ),
                       ),
-                      // 右上角半透明播放量/精选角标
-                      PositionedDirectional(
-                        top: 7,
-                        end: 7,
-                        child: IgnorePointer(
-                          child: ExcludeSemantics(
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: const Color(0x940F1014),
-                                borderRadius: home.pillRadius,
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
+                      // 仅在接口返回真实播放量时展示右上角半透明角标，无数据时保持封面干净
+                      if (badgeText != null)
+                        PositionedDirectional(
+                          top: 7,
+                          end: 7,
+                          child: IgnorePointer(
+                            child: ExcludeSemantics(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: const Color(0x940F1014),
+                                  borderRadius: home.pillRadius,
                                 ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  spacing: 2,
-                                  children: [
-                                    const Icon(
-                                      Icons.play_arrow_rounded,
-                                      size: 11,
-                                      color: Colors.white,
-                                      applyTextScaling: false,
-                                    ),
-                                    Text(
-                                      badgeText,
-                                      maxLines: 1,
-                                      textScaler: TextScaler.noScaling,
-                                      style: const TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w600,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    spacing: 2,
+                                    children: [
+                                      const Icon(
+                                        Icons.play_arrow_rounded,
+                                        size: 11,
                                         color: Colors.white,
-                                        height: 1.2,
+                                        applyTextScaling: false,
                                       ),
-                                    ),
-                                  ],
+                                      Text(
+                                        badgeText,
+                                        maxLines: 1,
+                                        textScaler: TextScaler.noScaling,
+                                        style: const TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w600,
+                                          color: Colors.white,
+                                          height: 1.2,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      ),
                       // 右下角快捷播放按钮（扩大触控区防误触歌单详情）
                       PositionedDirectional(
                         bottom: 0,
@@ -978,13 +979,13 @@ class DiscoverChartsSliver extends StatelessWidget {
             0.0,
             constraints.maxWidth - padding.left,
           );
-          // 编辑化榜单横滑比例：展示 2 张 + 第 3 张自然露出，保证单行标题与 2 首热歌预览舒展排布。
+          // 编辑化榜单横滑比例：展示 2 张 + 第 3 张自然露出，收敛卡片高度减少上下留白。
           final posterWidth = ((viewportFromStart - 2 * home.gridGap) / 2.08)
               .clamp(164.0, 192.0);
           final textScale = MediaQuery.textScalerOf(context).scale(1.0);
           final posterHeight = math.max(
-            184.0,
-            (184.0 * textScale.clamp(1.0, 1.35)).ceilToDouble(),
+            158.0,
+            (158.0 * textScale.clamp(1.0, 1.35)).ceilToDouble(),
           );
           return SizedBox(
             height: posterHeight,
@@ -1060,27 +1061,33 @@ class _DiscoverChartPosterCardState
     }
   }
 
-  static String _chartCategoryTag(String title) {
-    if (title.contains('飙升')) return '飙升榜';
-    if (title.contains('新歌')) return '新歌榜';
-    if (title.contains('热歌') || title.contains('热播')) return '热歌榜';
-    if (title.contains('抖音') || title.contains('快手') || title.contains('短视频')) {
-      return '热梗榜';
+  static String _chartStatusTag(String title) {
+    if (title.contains('飙升') ||
+        title.contains('热歌') ||
+        title.contains('热播') ||
+        title.contains('抖音') ||
+        title.contains('快手') ||
+        title.contains('趋势')) {
+      return '实时';
     }
-    if (title.contains('怀旧') || title.contains('经典')) return '经典榜';
+    return '每日更新';
+  }
+
+  static String _chartShortSubtitle(String title) {
+    if (title.contains('飙升')) return '实时飙升';
+    if (title.contains('新歌')) return '新歌速递';
+    if (title.contains('热歌') || title.contains('热播')) return '全网热播';
+    if (title.contains('抖音') || title.contains('快手') || title.contains('短视频')) {
+      return '热门趋势';
+    }
+    if (title.contains('怀旧') || title.contains('经典')) return '经典必听';
     if (title.contains('欧美') ||
         title.contains('日语') ||
         title.contains('韩语') ||
         title.contains('粤语')) {
-      return '语种榜';
+      return '语种精选';
     }
-    return '官方榜';
-  }
-
-  static String _chartUpdateSubtitle(String title) {
-    if (title.contains('飙升')) return '实时飙升 · 每日更新';
-    if (title.contains('新歌')) return '新歌速递 · 每日更新';
-    return '热度排行 · 每日更新';
+    return '官方榜单';
   }
 
   static final _ambientBlur = ImageFilter.blur(
@@ -1119,8 +1126,8 @@ class _DiscoverChartPosterCardState
         editorialPalettes[widget.paletteIndex % editorialPalettes.length];
 
     final posterRadius = BorderRadius.circular(tokens.space.xl);
-    final tagLabel = _chartCategoryTag(chart.title);
-    final subLabel = _chartUpdateSubtitle(chart.title);
+    final tagLabel = _chartStatusTag(chart.title);
+    final subLabel = _chartShortSubtitle(chart.title);
 
     return Semantics(
       button: true,
@@ -1192,12 +1199,12 @@ class _DiscoverChartPosterCardState
                 onTap: () =>
                     context.push(_playlistLocation(chart, widget.source)),
                 child: Padding(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.fromLTRB(13, 11, 13, 11),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      // 顶部：榜单类型胶囊标签
+                      // 顶部：更新状态胶囊标签（避免与底部主标题重复）
                       DecoratedBox(
                         decoration: BoxDecoration(
                           color: Colors.white.withValues(alpha: 0.20),
@@ -1206,7 +1213,7 @@ class _DiscoverChartPosterCardState
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 8,
-                            vertical: 3,
+                            vertical: 2.5,
                           ),
                           child: Text(
                             tagLabel,
@@ -1225,12 +1232,12 @@ class _DiscoverChartPosterCardState
                       ),
                       // 中部：前 2 首热歌预览
                       Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        padding: const EdgeInsets.symmetric(vertical: 2),
                         child: previewTracks.isNotEmpty
                             ? Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 mainAxisSize: MainAxisSize.min,
-                                spacing: 4,
+                                spacing: 3,
                                 children: [
                                   for (
                                     var i = 0;

@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter, TileMode;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -23,7 +24,7 @@ import 'package:noramusic/features/profile/application/user_avatar_provider.dart
 import 'package:noramusic/features/profile/presentation/user_avatar_picker_sheet.dart';
 import 'package:noramusic/features/profile/presentation/user_avatar_widget.dart';
 import 'package:noramusic/features/shared/presentation/page_state.dart';
-import 'package:noramusic/theme/tokens/profile_tokens.dart';
+import 'package:noramusic/features/together/application/room_hub.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 part 'profile_library_sections.dart';
@@ -45,44 +46,159 @@ class ProfilePage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = NoraThemeTokens.of(context);
+    final isDark = tokens.brightness == Brightness.dark;
     final state = ref.watch(profileProvider);
 
-    return Scaffold(
-      key: const ValueKey('route-profile'),
-      backgroundColor: tokens.colors.canvas,
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final horizontalInsets = NoraFloatingHeader.contentInsetsOf(
-            context,
-            viewportWidth: constraints.maxWidth,
-          );
-          final topInset = MediaQuery.paddingOf(context).top + tokens.space.sm;
-          final contentPadding = horizontalInsets.copyWith(
-            top: topInset,
-            bottom: MediaQuery.paddingOf(context).bottom + tokens.space.lg,
-          );
-          return NoraSkeletonTransition(
-            loading: state is PageLoading<void>,
-            skeleton: _ProfileSkeleton(padding: contentPadding),
-            child: switch (state) {
-              PageError(message: final message) => Padding(
-                padding: contentPadding,
-                child: Center(
-                  child: Text(message, textAlign: TextAlign.center),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarBrightness: tokens.brightness,
+        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+        systemStatusBarContrastEnforced: false,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarIconBrightness: isDark
+            ? Brightness.light
+            : Brightness.dark,
+        systemNavigationBarContrastEnforced: false,
+      ),
+      child: Scaffold(
+        key: const ValueKey('route-profile'),
+        backgroundColor: tokens.colors.canvas,
+        body: LayoutBuilder(
+          builder: (context, constraints) {
+            final horizontalInsets = NoraFloatingHeader.contentInsetsOf(
+              context,
+              viewportWidth: constraints.maxWidth,
+            );
+            final topInset =
+                math.max(
+                  MediaQuery.paddingOf(context).top,
+                  MediaQuery.viewPaddingOf(context).top,
+                ) +
+                tokens.space.sm;
+            final contentPadding = horizontalInsets.copyWith(
+              top: topInset,
+              bottom: MediaQuery.paddingOf(context).bottom + tokens.space.lg,
+            );
+            return NoraSkeletonTransition(
+              loading: state is PageLoading<void>,
+              skeleton: _ProfileSkeleton(padding: contentPadding),
+              child: switch (state) {
+                PageError(message: final message) => Padding(
+                  padding: contentPadding,
+                  child: Center(
+                    child: Text(message, textAlign: TextAlign.center),
+                  ),
                 ),
-              ),
-              _ => _ProfileContent(
-                padding: contentPadding.copyWith(bottom: 0),
-              ),
-            },
-          );
-        },
+                _ => _ProfileContent(
+                  padding: contentPadding.copyWith(bottom: 0),
+                ),
+              },
+            );
+          },
+        ),
       ),
     );
   }
 }
 
-/// 轻量化一体头部：左侧为账号头像、头像同步状态、昵称和听歌时长，右侧为「一起听」和设置。
+/// 顶部「头像氛围光晕」背景：将用户头像高倍高斯模糊并适度提饱和后铺满顶部区域，
+/// 底部在 82% 处完全过渡到 100% 不透明页面底色，自然融底且不越界遮挡下方板块。
+class _ProfileAmbientHalo extends ConsumerWidget {
+  const _ProfileAmbientHalo();
+
+  static const _saturation = 1.38;
+  static const _satRed = 0.213 * (1 - _saturation);
+  static const _satGreen = 0.715 * (1 - _saturation);
+  static const _satBlue = 0.072 * (1 - _saturation);
+
+  static const _colorFilter = ColorFilter.matrix([
+    _satRed + _saturation, _satGreen, _satBlue, 0, 0,
+    _satRed, _satGreen + _saturation, _satBlue, 0, 0,
+    _satRed, _satGreen, _satBlue + _saturation, 0, 0,
+    0, 0, 0, 1, 0,
+  ]);
+
+  static final _blur = ImageFilter.blur(
+    sigmaX: 38,
+    sigmaY: 38,
+    tileMode: TileMode.clamp,
+  );
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = NoraThemeTokens.of(context);
+    final isDark = tokens.brightness == Brightness.dark;
+    final canvas = tokens.colors.canvas;
+    final avatar = ref.watch(userAvatarProvider);
+
+    final Widget sourceLayer;
+    if (avatar.isCustom && avatar.customBytes != null) {
+      sourceLayer = Opacity(
+        opacity: isDark ? 0.34 : 0.26,
+        child: ImageFiltered(
+          imageFilter: _blur,
+          child: ColorFiltered(
+            colorFilter: _colorFilter,
+            child: Transform.scale(
+              scale: 1.24,
+              child: Image.memory(
+                avatar.customBytes!,
+                fit: BoxFit.cover,
+                alignment: const Alignment(0, -0.35),
+                gaplessPlayback: true,
+                filterQuality: FilterQuality.low,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        ),
+      );
+    } else {
+      final preset = avatar.resolvedPreset;
+      sourceLayer = DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              preset.startColor.withValues(alpha: isDark ? 0.30 : 0.20),
+              preset.endColor.withValues(alpha: isDark ? 0.18 : 0.12),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return ClipRect(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          sourceLayer,
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  canvas.withValues(alpha: isDark ? 0.14 : 0.15),
+                  canvas.withValues(alpha: isDark ? 0.48 : 0.52),
+                  canvas.withValues(alpha: isDark ? 0.86 : 0.88),
+                  canvas,
+                  canvas,
+                ],
+                stops: const [0.0, 0.35, 0.65, 0.82, 1.0],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 轻量化一体头部：左侧为 52px 清晰圆头像（细白高光环 + 轻投影）、完整昵称和云端同步副标题，
+/// 右侧为轻毛玻璃「一起听」与「设置」。
 class _ProfileTopHeader extends ConsumerWidget {
   const _ProfileTopHeader();
 
@@ -92,9 +208,13 @@ class _ProfileTopHeader extends ConsumerWidget {
     final home = NoraHomeTokens.of(context);
     final colors = tokens.colors;
     final space = tokens.space;
+    final isDark = tokens.brightness == Brightness.dark;
+    final blurEnabled = NoraFloatingGlass.blurEnabledOf(context);
     final cloud = ref.watch(cloudRepositoryProvider);
-    final avatarSync = ref.watch(
-      userAvatarProvider.select((avatar) => avatar.syncState),
+    final inRoom = ref.watch(
+      roomHubProvider.select(
+        (hub) => hub.currentId != null && hub.sessions.containsKey(hub.currentId),
+      ),
     );
     final listening = ref.watch(
       listeningHistoryProvider.select(
@@ -109,12 +229,11 @@ class _ProfileTopHeader extends ConsumerWidget {
       builder: (context, _) {
         final nickname = cloud.displayName;
         final name = nickname.isEmpty ? 'Nora User' : nickname;
-        const avatarSize = 44.0;
-        final avatarStatus = userAvatarSyncStatus(
-          avatarSync,
-          tokens,
-          loggedIn: cloud.loggedIn,
-        );
+        final compactListening = listening.replaceAll(' ', '');
+        const avatarSize = 50.0;
+        final green = isDark
+            ? const Color(0xFF22C55E)
+            : const Color(0xFF16A34A);
 
         return Row(
           crossAxisAlignment: CrossAxisAlignment.center,
@@ -133,42 +252,35 @@ class _ProfileTopHeader extends ConsumerWidget {
                       HapticFeedback.lightImpact();
                       showUserAvatarPickerSheet(context);
                     },
-                    child: SizedBox.square(
-                      dimension: avatarSize,
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          const ExcludeSemantics(
-                            child: UserAvatarWidget(size: avatarSize),
-                          ),
-                          PositionedDirectional(
-                            bottom: -1,
-                            end: -1,
-                            child: Tooltip(
-                              message: avatarStatus.label,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: colors.surface,
-                                  shape: BoxShape.circle,
-                                  border: Border.fromBorderSide(
-                                    home.cardBorder,
-                                  ),
-                                ),
-                                child: SizedBox.square(
-                                  dimension: 17,
-                                  child: Center(
-                                    child: Icon(
-                                      avatarStatus.icon,
-                                      size: 11,
-                                      color: avatarStatus.color,
-                                      applyTextScaling: false,
-                                    ),
-                                  ),
-                                ),
-                              ),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(
+                              alpha: isDark ? 0.34 : 0.12,
                             ),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
                           ),
                         ],
+                      ),
+                      child: Container(
+                        width: avatarSize,
+                        height: avatarSize,
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: isDark
+                              ? Colors.white.withValues(alpha: 0.22)
+                              : Colors.white.withValues(alpha: 0.92),
+                        ),
+                        child: const ExcludeSemantics(
+                          child: UserAvatarWidget(
+                            size: avatarSize - 4,
+                            showBorder: false,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -182,10 +294,7 @@ class _ProfileTopHeader extends ConsumerWidget {
                   borderRadius: home.innerRadius,
                   onTap: () => _openProfileRoute(context, '/account'),
                   child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      vertical: space.xxs,
-                      horizontal: space.xxs,
-                    ),
+                    padding: EdgeInsets.symmetric(vertical: space.xxs),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -199,41 +308,59 @@ class _ProfileTopHeader extends ConsumerWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: tokens.typo.heading.copyWith(
-                                  fontSize: 16,
-                                  height: 1.25,
+                                  fontSize: 17,
+                                  letterSpacing: -0.3,
+                                  height: 1.24,
                                   color: colors.textPrimary,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ),
-                            SizedBox(width: space.xxs),
+                            const SizedBox(width: 1),
                             Icon(
                               Icons.chevron_right_rounded,
-                              size: tokens.heights.iconSm,
+                              size: 16,
                               color: colors.textTertiary,
                               applyTextScaling: false,
                             ),
                           ],
                         ),
-                        SizedBox(height: space.xxs),
+                        const SizedBox(height: 3),
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(
-                              Icons.headphones_rounded,
-                              size: 11.5,
-                              color: colors.textTertiary,
-                              applyTextScaling: false,
-                            ),
-                            SizedBox(width: space.xs),
                             Flexible(
                               child: Text(
-                                listening,
+                                '$compactListening · ',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: tokens.typo.label.copyWith(
+                                  fontSize: 11.5,
+                                  letterSpacing: -0.1,
+                                  fontWeight: FontWeight.w500,
                                   color: colors.textSecondary,
                                 ),
+                              ),
+                            ),
+                            Container(
+                              width: 5.5,
+                              height: 5.5,
+                              decoration: BoxDecoration(
+                                color: cloud.loggedIn
+                                    ? green
+                                    : colors.textTertiary,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 3.5),
+                            Text(
+                              cloud.loggedIn ? '已同步' : '未登录',
+                              maxLines: 1,
+                              style: tokens.typo.label.copyWith(
+                                fontSize: 11.5,
+                                letterSpacing: -0.1,
+                                fontWeight: FontWeight.w500,
+                                color: colors.textSecondary,
                               ),
                             ),
                           ],
@@ -246,81 +373,260 @@ class _ProfileTopHeader extends ConsumerWidget {
             ),
             Row(
               mainAxisSize: MainAxisSize.min,
-              spacing: space.sm,
+              spacing: 6,
               children: [
-                Semantics(
-                  button: true,
-                  label: '一起听',
-                  child: Material(
-                    color: colors.surface,
-                    shape: StadiumBorder(side: home.cardBorder),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: () => _openProfileRoute(context, '/together'),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 36),
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: space.md,
-                            vertical: space.xs + 2,
+                _HeaderFrostedPill(
+                  tooltip: '一起听',
+                  blurEnabled: blurEnabled,
+                  onTap: () => _openProfileRoute(context, '/together'),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 5,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 4,
+                      children: [
+                        if (inRoom)
+                          _BreathingRoomDot(color: green)
+                        else
+                          Icon(
+                            Icons.group_outlined,
+                            size: 14,
+                            color: colors.textPrimary,
+                            applyTextScaling: false,
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            spacing: space.xs + 2,
-                            children: [
-                              ExcludeSemantics(
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    color: colors.accent,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: const SizedBox.square(dimension: 7),
-                                ),
-                              ),
-                              Text(
-                                '一起听',
-                                style: tokens.typo.label.copyWith(
-                                  fontSize: 12,
-                                  color: colors.textPrimary,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
+                        Text(
+                          '一起听',
+                          style: tokens.typo.label.copyWith(
+                            fontSize: 11.5,
+                            color: colors.textPrimary,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                      ),
+                      ],
                     ),
                   ),
                 ),
-                Semantics(
-                  button: true,
-                  label: '设置',
-                  child: Tooltip(
-                    message: '设置',
-                    child: Material(
-                      color: colors.surface,
-                      shape: CircleBorder(side: home.cardBorder),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: () => _openProfileRoute(context, '/settings'),
-                        child: SizedBox.square(
-                          dimension: 36,
-                          child: Center(
-                            child: Icon(
-                              Icons.settings_outlined,
-                              size: 18,
-                              color: colors.textPrimary,
-                              applyTextScaling: false,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+                _HeaderFrostedCircle(
+                  tooltip: '设置',
+                  blurEnabled: blurEnabled,
+                  onTap: () => _openProfileRoute(context, '/settings'),
+                  child: Icon(
+                    Icons.settings_outlined,
+                    size: 17.5,
+                    color: colors.textPrimary,
+                    applyTextScaling: false,
                   ),
                 ),
               ],
             ),
           ],
+        );
+      },
+    );
+  }
+}
+
+class _HeaderFrostedPill extends StatelessWidget {
+  const _HeaderFrostedPill({
+    required this.tooltip,
+    required this.blurEnabled,
+    required this.onTap,
+    required this.child,
+  });
+
+  final String tooltip;
+  final bool blurEnabled;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = NoraThemeTokens.of(context).brightness == Brightness.dark;
+    final radius = BorderRadius.circular(999);
+    final surface = DecoratedBox(
+      decoration: BoxDecoration(
+        color: isDark
+            ? Colors.white.withValues(alpha: 0.10)
+            : Colors.white.withValues(alpha: 0.74),
+        borderRadius: radius,
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.14)
+              : Colors.white.withValues(alpha: 0.85),
+          width: 1,
+        ),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: radius,
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 34),
+            child: Center(child: child),
+          ),
+        ),
+      ),
+    );
+
+    return Semantics(
+      button: true,
+      label: tooltip,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          boxShadow: isDark
+              ? null
+              : [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.05),
+                    blurRadius: 10,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+        ),
+        child: ClipRRect(
+          borderRadius: radius,
+          child: blurEnabled
+              ? BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                  child: surface,
+                )
+              : surface,
+        ),
+      ),
+    );
+  }
+}
+
+class _HeaderFrostedCircle extends StatelessWidget {
+  const _HeaderFrostedCircle({
+    required this.tooltip,
+    required this.blurEnabled,
+    required this.onTap,
+    required this.child,
+  });
+
+  final String tooltip;
+  final bool blurEnabled;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = NoraThemeTokens.of(context).brightness == Brightness.dark;
+    final surface = DecoratedBox(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: isDark
+            ? Colors.white.withValues(alpha: 0.10)
+            : Colors.white.withValues(alpha: 0.74),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.14)
+              : Colors.white.withValues(alpha: 0.85),
+          width: 1,
+        ),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox.square(dimension: 34, child: Center(child: child)),
+        ),
+      ),
+    );
+
+    return Semantics(
+      button: true,
+      label: tooltip,
+      child: Tooltip(
+        message: tooltip,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            boxShadow: isDark
+                ? null
+                : [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.05),
+                      blurRadius: 10,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+          ),
+          child: ClipOval(
+            child: blurEnabled
+                ? BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                    child: surface,
+                  )
+                : surface,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 仅在已进入「一起听」房间时展示的绿色呼吸状态点。
+class _BreathingRoomDot extends StatefulWidget {
+  const _BreathingRoomDot({required this.color});
+
+  final Color color;
+
+  @override
+  State<_BreathingRoomDot> createState() => _BreathingRoomDotState();
+}
+
+class _BreathingRoomDotState extends State<_BreathingRoomDot>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+      _controller.value = 1.0;
+    } else if (!_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final t = Curves.easeInOut.transform(_controller.value);
+        return Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(
+            color: widget.color,
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(
+                color: widget.color.withValues(alpha: 0.45 * t),
+                blurRadius: 4 + 3 * t,
+                spreadRadius: 1 * t,
+              ),
+            ],
+          ),
         );
       },
     );
@@ -339,6 +645,7 @@ class _ProfileContent extends ConsumerWidget {
     ref.watch(libraryProvider);
     final playlists = ref.read(libraryProvider.notifier).playlists;
     final trackCountStyle = tokens.typo.caption.copyWith(
+      fontSize: 12.5,
       color: tokens.colors.textSecondary,
     );
     final trackCountWidth = _playlistTrackCountWidth(
@@ -350,22 +657,35 @@ class _ProfileContent extends ConsumerWidget {
       left: padding.left,
       right: padding.right,
     );
-
     return CustomScrollView(
       key: const PageStorageKey('profile-scroll'),
       slivers: [
-        SliverPadding(
-          padding: horizontalPadding.copyWith(top: padding.top),
-          sliver: SliverList.list(
+        SliverToBoxAdapter(
+          child: Stack(
             children: [
-              const _ProfileTopHeader(),
-              SizedBox(height: tokens.space.md + 4),
-              const _PersistenceError(),
-              const _LibraryAssetRow(),
+              const Positioned.fill(
+                child: IgnorePointer(
+                  child: ExcludeSemantics(child: _ProfileAmbientHalo()),
+                ),
+              ),
+              Padding(
+                padding: horizontalPadding.copyWith(
+                  top: padding.top,
+                  bottom: home.sectionGap,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const _ProfileTopHeader(),
+                    SizedBox(height: tokens.space.md + 4),
+                    const _PersistenceError(),
+                    const _LibraryAssetRow(),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
-        SliverToBoxAdapter(child: SizedBox(height: home.sectionGap)),
         SliverToBoxAdapter(
           child: _RecentTracks(horizontalPadding: horizontalPadding),
         ),
@@ -459,14 +779,14 @@ class _ProfileSkeleton extends StatelessWidget {
           child: Column(
             spacing: home.gridGap,
             children: [
-              NoraSkeletonBox(height: 48, borderRadius: home.pillRadius),
+              NoraSkeletonBox(height: 52, borderRadius: home.pillRadius),
               Row(
                 spacing: tokens.space.sm,
                 children: [
                   for (var index = 0; index < 3; index++)
                     Expanded(
                       child: NoraSkeletonBox(
-                        height: 46,
+                        height: 54,
                         borderRadius: home.pillRadius,
                       ),
                     ),

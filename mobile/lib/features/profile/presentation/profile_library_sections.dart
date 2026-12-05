@@ -1,14 +1,19 @@
 part of 'profile_page.dart';
 
-/// 三列乐库快捷入口：单行紧凑水平卡片，与顶部「一起听」及下方「我的歌单」视觉统一，
-/// 省去数字占位后保持利落的 48px 触控高度与整页紧凑节奏。
-class _LibraryAssetRow extends StatelessWidget {
+/// 三列乐库快捷入口：半透明轻毛玻璃胶囊（浮在顶部氛围光晕之上），展示真实歌曲数量。
+class _LibraryAssetRow extends ConsumerWidget {
   const _LibraryAssetRow();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = NoraThemeTokens.of(context);
     final colors = tokens.colors;
+    final (favoriteCount, recentCount) = ref.watch(
+      playerProvider.select(
+        (player) => (player.favorites.length, player.recentTracks.length),
+      ),
+    );
+    final offlineCount = ref.watch(offlineTracksProvider).value?.length ?? 0;
 
     return Row(
       spacing: tokens.space.sm,
@@ -16,7 +21,8 @@ class _LibraryAssetRow extends StatelessWidget {
         Expanded(
           child: _LibraryAssetCard(
             title: '收藏',
-            semanticTitle: '我的收藏',
+            countLabel: '$favoriteCount首',
+            semanticTitle: '我的收藏，$favoriteCount首',
             route: '/library/favorites',
             icon: Icons.favorite_rounded,
             iconColor: colors.accent,
@@ -25,7 +31,8 @@ class _LibraryAssetRow extends StatelessWidget {
         Expanded(
           child: _LibraryAssetCard(
             title: '最近',
-            semanticTitle: '最近播放',
+            countLabel: '$recentCount首',
+            semanticTitle: '最近播放，$recentCount首',
             route: '/library/recent',
             icon: Icons.watch_later_rounded,
             iconColor: colors.textSecondary,
@@ -34,7 +41,8 @@ class _LibraryAssetRow extends StatelessWidget {
         Expanded(
           child: _LibraryAssetCard(
             title: '离线',
-            semanticTitle: '离线与本地',
+            countLabel: '$offlineCount首',
+            semanticTitle: '离线与本地，$offlineCount首',
             route: '/library/offline',
             icon: Icons.download_for_offline_rounded,
             iconColor: colors.textSecondary,
@@ -48,6 +56,7 @@ class _LibraryAssetRow extends StatelessWidget {
 class _LibraryAssetCard extends StatelessWidget {
   const _LibraryAssetCard({
     required this.title,
+    required this.countLabel,
     required this.semanticTitle,
     required this.route,
     required this.icon,
@@ -55,6 +64,7 @@ class _LibraryAssetCard extends StatelessWidget {
   });
 
   final String title;
+  final String countLabel;
   final String semanticTitle;
   final String route;
   final IconData icon;
@@ -63,76 +73,71 @@ class _LibraryAssetCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
-    final home = NoraHomeTokens.of(context);
     final colors = tokens.colors;
     final isDark = tokens.brightness == Brightness.dark;
+    final blurEnabled = NoraFloatingGlass.blurEnabledOf(context);
     final radius = tokens.shape.rMd;
 
-    return Semantics(
-      button: true,
-      label: semanticTitle,
-      child: Tooltip(
-        message: semanticTitle,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: radius,
-            border: Border.fromBorderSide(home.cardBorder),
-            boxShadow: isDark
-                ? null
-                : [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.03),
-                      blurRadius: 10,
-                      offset: const Offset(0, 2),
+    final inner = DecoratedBox(
+      decoration: BoxDecoration(
+        color: isDark
+            ? Colors.white.withValues(alpha: 0.08)
+            : Colors.white.withValues(alpha: 0.74),
+        borderRadius: radius,
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.12)
+              : Colors.white.withValues(alpha: 0.86),
+          width: 1,
+        ),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: radius,
+          splashFactory: NoSplash.splashFactory,
+          splashColor: Colors.transparent,
+          hoverColor: Colors.transparent,
+          highlightColor: isDark
+              ? Colors.white.withValues(alpha: 0.08)
+              : Colors.black.withValues(alpha: 0.04),
+          onTap: () => _openProfileRoute(context, route),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 54),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: tokens.space.sm + 2,
+                vertical: tokens.space.sm,
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                spacing: tokens.space.sm,
+                children: [
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: iconColor.withValues(
+                        alpha: isDark ? 0.18 : 0.12,
+                      ),
+                      shape: BoxShape.circle,
                     ),
-                  ],
-          ),
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              borderRadius: radius,
-              splashFactory: NoSplash.splashFactory,
-              splashColor: Colors.transparent,
-              hoverColor: Colors.transparent,
-              highlightColor: isDark
-                  ? Colors.white.withValues(alpha: 0.08)
-                  : Colors.black.withValues(alpha: 0.04),
-              onTap: () => _openProfileRoute(context, route),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: tokens.heights.touchTarget,
-                ),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: tokens.space.sm + tokens.space.xxs,
-                    vertical: tokens.space.sm,
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    spacing: tokens.space.sm,
-                    children: [
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: iconColor.withValues(
-                            alpha: isDark ? 0.16 : 0.11,
-                          ),
-                          shape: BoxShape.circle,
-                        ),
-                        child: SizedBox.square(
-                          dimension: 26,
-                          child: Center(
-                            child: Icon(
-                              icon,
-                              size: 15,
-                              color: iconColor,
-                              applyTextScaling: false,
-                            ),
-                          ),
+                    child: SizedBox.square(
+                      dimension: 28,
+                      child: Center(
+                        child: Icon(
+                          icon,
+                          size: 15,
+                          color: iconColor,
+                          applyTextScaling: false,
                         ),
                       ),
-                      Flexible(
-                        child: Text(
+                    ),
+                  ),
+                  Flexible(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
                           title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -143,12 +148,61 @@ class _LibraryAssetCard extends StatelessWidget {
                             height: 1.2,
                           ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 1),
+                        Text(
+                          countLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tokens.typo.label.copyWith(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: colors.textSecondary,
+                            height: 1.2,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+
+    return Semantics(
+      button: true,
+      label: semanticTitle,
+      child: Tooltip(
+        message: semanticTitle,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            border: Border.all(
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.06)
+                  : Colors.black.withValues(alpha: 0.05),
+              width: 0.5,
+            ),
+            boxShadow: isDark
+                ? null
+                : [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.035),
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+          ),
+          child: ClipRRect(
+            borderRadius: radius,
+            child: blurEnabled
+                ? BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                    child: inner,
+                  )
+                : inner,
           ),
         ),
       ),
@@ -318,7 +372,7 @@ class _RecentTrackTile extends ConsumerWidget {
             final player = ref.read(playerProvider);
             final notifier = ref.read(playerProvider.notifier);
             if (player.catalogTrack?.key == track.key) {
-              if (!player.isPlaying && !player.isLoading) notifier.resume();
+              if (!player.isLoading) notifier.togglePlay();
             } else {
               notifier.playCatalogTrack(track);
             }
@@ -354,36 +408,46 @@ class _RecentTrackTile extends ConsumerWidget {
                       PositionedDirectional(
                         bottom: 8,
                         end: 8,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: playingThis
-                                ? colors.accent
-                                : colors.surface.withValues(
-                                    alpha: dark ? 0.88 : 0.92,
-                                  ),
-                            shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(
-                                color: colors.shadow.withValues(
-                                  alpha: dark ? 0.36 : 0.16,
-                                ),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          child: SizedBox.square(
-                            dimension: 28,
-                            child: Center(
-                              child: Icon(
-                                playingThis
-                                    ? Icons.graphic_eq_rounded
-                                    : Icons.play_arrow_rounded,
-                                size: playingThis ? 15 : 16,
+                        child: ClipOval(
+                          child: BackdropFilter(
+                            filter: ImageFilter.blur(
+                              sigmaX: playingThis ? 0 : 12,
+                              sigmaY: playingThis ? 0 : 12,
+                            ),
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
                                 color: playingThis
-                                    ? colors.textOnAccent
-                                    : colors.textPrimary,
-                                applyTextScaling: false,
+                                    ? colors.accent
+                                    : const Color(0x8A12141A),
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: playingThis
+                                      ? Colors.white.withValues(alpha: 0.28)
+                                      : Colors.white.withValues(alpha: 0.36),
+                                  width: 0.9,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(
+                                      alpha: dark ? 0.36 : 0.22,
+                                    ),
+                                    blurRadius: 8,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                ],
+                              ),
+                              child: SizedBox.square(
+                                dimension: 28,
+                                child: Center(
+                                  child: Icon(
+                                    playingThis
+                                        ? Icons.pause_rounded
+                                        : Icons.play_arrow_rounded,
+                                    size: 16,
+                                    color: Colors.white,
+                                    applyTextScaling: false,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
@@ -505,25 +569,40 @@ class _PlaylistHeaderIconButton extends StatelessWidget {
     final tokens = NoraThemeTokens.of(context);
     final home = NoraHomeTokens.of(context);
     final colors = tokens.colors;
+    final isDark = tokens.brightness == Brightness.dark;
     return Semantics(
       button: true,
       label: tooltip,
       child: Tooltip(
         message: tooltip,
-        child: Material(
-          color: colors.surface,
-          shape: CircleBorder(side: home.cardBorder),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: SizedBox.square(
-              dimension: 32,
-              child: Center(
-                child: Icon(
-                  icon,
-                  size: tokens.heights.iconSm + 1,
-                  color: colors.textPrimary,
-                  applyTextScaling: false,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            boxShadow: isDark
+                ? null
+                : [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.04),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+          ),
+          child: Material(
+            color: colors.surface,
+            shape: CircleBorder(side: home.cardBorder),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: SizedBox.square(
+                dimension: 32,
+                child: Center(
+                  child: Icon(
+                    icon,
+                    size: tokens.heights.iconSm + 1,
+                    color: colors.textPrimary,
+                    applyTextScaling: false,
+                  ),
                 ),
               ),
             ),
@@ -552,43 +631,58 @@ class _PlaylistHeaderPillButton extends StatelessWidget {
     final tokens = NoraThemeTokens.of(context);
     final home = NoraHomeTokens.of(context);
     final colors = tokens.colors;
+    final isDark = tokens.brightness == Brightness.dark;
     return Semantics(
       button: true,
       label: tooltip,
       child: Tooltip(
         message: tooltip,
-        child: Material(
-          color: colors.surface,
-          shape: StadiumBorder(side: home.cardBorder),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: SizedBox(
-              height: 32,
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: tokens.space.sm + tokens.space.xxs,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      icon,
-                      size: tokens.heights.iconSm - 1,
-                      color: colors.textSecondary,
-                      applyTextScaling: false,
-                    ),
-                    SizedBox(width: tokens.space.xs),
-                    Text(
-                      label,
-                      maxLines: 1,
-                      style: tokens.typo.caption.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: colors.textPrimary,
-                        height: 1.1,
-                      ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: home.pillRadius,
+            boxShadow: isDark
+                ? null
+                : [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.04),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
                     ),
                   ],
+          ),
+          child: Material(
+            color: colors.surface,
+            shape: StadiumBorder(side: home.cardBorder),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: SizedBox(
+                height: 32,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: tokens.space.sm + tokens.space.xxs,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        icon,
+                        size: tokens.heights.iconSm - 1,
+                        color: colors.textSecondary,
+                        applyTextScaling: false,
+                      ),
+                      SizedBox(width: tokens.space.xs),
+                      Text(
+                        label,
+                        maxLines: 1,
+                        style: tokens.typo.caption.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: colors.textPrimary,
+                          height: 1.1,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -599,7 +693,7 @@ class _PlaylistHeaderPillButton extends StatelessWidget {
   }
 }
 
-String _playlistTrackCountLabel(int count) => '$count 首';
+String _playlistTrackCountLabel(int count) => '$count首';
 
 double _playlistTrackCountWidth(
   BuildContext context,
@@ -911,7 +1005,7 @@ class _PlaylistSourceBadge extends StatelessWidget {
     final colors = tokens.colors;
     final platform = playlist.platform;
     final hasPlatform = platform != null && platform.isNotEmpty;
-    const iconSize = NoraProfileTokens.playlistBadgeIconSize;
+    const iconSize = 12.0;
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -920,13 +1014,10 @@ class _PlaylistSourceBadge extends StatelessWidget {
         border: Border.fromBorderSide(home.cardBorder),
       ),
       child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: tokens.space.xs + tokens.space.xxs,
-          vertical: tokens.space.xxs,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
         child: Row(
           mainAxisSize: MainAxisSize.min,
-          spacing: tokens.space.xs,
+          spacing: 3,
           children: [
             ExcludeSemantics(
               child: hasPlatform
@@ -944,6 +1035,8 @@ class _PlaylistSourceBadge extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: tokens.typo.label.copyWith(
+                  fontSize: 10,
+                  height: 1.2,
                   color: colors.textSecondary,
                   fontWeight: FontWeight.w600,
                 ),

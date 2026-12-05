@@ -116,7 +116,7 @@ class GlobalPlayerBar extends ConsumerWidget {
     final t = (compactProgress ?? (compact ? 1.0 : 0.0)).clamp(0.0, 1.0);
     final isCompact = t >= 0.5;
     final coverSize = shellChrome ? lerpDouble(38.0, 34.0, t)! : dimension;
-    final transportWidth = shellChrome ? lerpDouble(36.0, 34.0, t)! : 40.0;
+    final transportWidth = shellChrome ? lerpDouble(36.0, 30.0, t)! : 40.0;
     final transportHeight = shellChrome ? lerpDouble(38.0, 36.0, t)! : 40.0;
     final artistHeightFactor = (1.0 - t * 1.8).clamp(0.0, 1.0);
     final artistOpacity = (1.0 - t * 2.2).clamp(0.0, 1.0);
@@ -149,9 +149,9 @@ class GlobalPlayerBar extends ConsumerWidget {
           Padding(
             padding: shellChrome
                 ? EdgeInsetsDirectional.fromSTEB(
-                    lerpDouble(7.0, 5.0, t)!,
+                    lerpDouble(7.0, 4.0, t)!,
                     0,
-                    lerpDouble(space.sm + 2, space.sm, t)!,
+                    lerpDouble(space.sm + 2, 4.0, t)!,
                     0,
                   )
                 : const EdgeInsets.fromLTRB(7, 6, 10, 6),
@@ -201,7 +201,7 @@ class GlobalPlayerBar extends ConsumerWidget {
                 ),
                 SizedBox(
                   width: shellChrome
-                      ? lerpDouble(space.sm + 2, space.sm, t)!
+                      ? lerpDouble(space.sm + 2, 5.0, t)!
                       : 11,
                 ),
                 Expanded(
@@ -267,7 +267,9 @@ class GlobalPlayerBar extends ConsumerWidget {
                     ),
                   ),
                 ),
-                SizedBox(width: shellChrome ? space.xs : 6),
+                SizedBox(
+                  width: shellChrome ? lerpDouble(space.xs, 1.0, t)! : 6,
+                ),
                 _MiniTransportButton(
                   width: transportWidth,
                   height: transportHeight,
@@ -321,7 +323,7 @@ class GlobalPlayerBar extends ConsumerWidget {
                                 ),
                         ),
                 ),
-                SizedBox(width: shellChrome ? 2 : 0),
+                SizedBox(width: shellChrome ? lerpDouble(2.0, 0.0, t)! : 0),
                 _MiniTransportButton(
                   width: shellChrome ? transportWidth : 36,
                   height: transportHeight,

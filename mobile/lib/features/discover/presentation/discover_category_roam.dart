@@ -2,15 +2,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/designsystem/glass/nora_floating_chrome.dart';
 import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/domain/models/app_error.dart';
-import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/playlist_category.dart';
-import 'package:noramusic/domain/models/song_key.dart';
-import 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
 import 'package:noramusic/features/discover/presentation/discover_feed_sections.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
@@ -44,48 +39,19 @@ List<PlaylistCategory> orderedRoamCategories(List<PlaylistCategory> raw) {
   return [for (final entry in indexed) entry.value];
 }
 
-/// 「分类漫游」区域头部：仅保留左侧标题与右侧轻量进度提示。
+/// 「分类漫游」区域头部：仅保留左侧标题。
 class DiscoverCategoryRoamHeader extends StatelessWidget {
-  const DiscoverCategoryRoamHeader({
-    super.key,
-    required this.shownCount,
-    required this.totalCount,
-    required this.loading,
-  });
-
-  final int shownCount;
-  final int totalCount;
-  final bool loading;
+  const DiscoverCategoryRoamHeader({super.key});
 
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
     final home = NoraHomeTokens.of(context);
-    final progressText = totalCount == 0
-        ? (loading ? '加载中' : '')
-        : (shownCount >= totalCount
-              ? '全部 $totalCount 个分类'
-              : '已展示 $shownCount / $totalCount');
-
     return Semantics(
       header: true,
       child: Padding(
         padding: EdgeInsets.symmetric(vertical: tokens.space.xxs),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Text('分类漫游', style: home.sectionTitleStyle),
-            const Spacer(),
-            if (progressText.isNotEmpty)
-              Text(
-                progressText,
-                style: tokens.typo.caption.copyWith(
-                  fontSize: 12,
-                  color: tokens.colors.textTertiary,
-                ),
-              ),
-          ],
-        ),
+        child: Text('分类漫游', style: home.sectionTitleStyle),
       ),
     );
   }
@@ -99,8 +65,6 @@ class DiscoverCategoryRoamSliver extends StatelessWidget {
     required this.visibleCount,
     required this.loading,
     required this.error,
-    required this.coverPool,
-    required this.source,
     required this.padding,
     required this.onRetry,
     required this.onCategoryTap,
@@ -110,8 +74,6 @@ class DiscoverCategoryRoamSliver extends StatelessWidget {
   final int visibleCount;
   final bool loading;
   final AppError? error;
-  final List<Playlist> coverPool;
-  final String source;
   final EdgeInsets padding;
   final VoidCallback onRetry;
   final ValueChanged<PlaylistCategory> onCategoryTap;
@@ -158,10 +120,6 @@ class DiscoverCategoryRoamSliver extends StatelessWidget {
     }
 
     final count = math.min(visibleCount, categories.length);
-    final coversWithUrl = [
-      for (final p in coverPool)
-        if (p.coverUrl != null) p,
-    ];
 
     return SliverPadding(
       padding: padding,
@@ -175,15 +133,10 @@ class DiscoverCategoryRoamSliver extends StatelessWidget {
         itemCount: count,
         itemBuilder: (context, index) {
           final category = categories[index];
-          final samplePlaylist = coversWithUrl.isEmpty
-              ? null
-              : coversWithUrl[index % coversWithUrl.length];
           return _CategoryRoamTile(
             key: ValueKey('roam-cat-${category.id}'),
             category: category,
             index: index,
-            samplePlaylist: samplePlaylist,
-            source: source,
             onTap: () {
               HapticFeedback.lightImpact();
               onCategoryTap(category);
@@ -195,20 +148,18 @@ class DiscoverCategoryRoamSliver extends StatelessWidget {
   }
 }
 
-/// 分类漫游底部渐进加载哨兵：未加载完显示轻量加载动画，加载完毕收尾提示。
+/// 分类漫游底部渐进加载哨兵：随用户下滑自动加载下一批，全部展示后显示收尾提示。
 class DiscoverCategoryRoamFooter extends StatelessWidget {
   const DiscoverCategoryRoamFooter({
     super.key,
     required this.shownCount,
     required this.totalCount,
     required this.loadingMore,
-    required this.onLoadMoreTap,
   });
 
   final int shownCount;
   final int totalCount;
   final bool loadingMore;
-  final VoidCallback onLoadMoreTap;
 
   @override
   Widget build(BuildContext context) {
@@ -228,35 +179,29 @@ class DiscoverCategoryRoamFooter extends StatelessWidget {
                   color: tokens.colors.textTertiary,
                 ),
               )
-            : GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: loadingMore ? null : onLoadMoreTap,
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: tokens.space.md,
-                    vertical: tokens.space.xs,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: tokens.space.sm,
-                    children: [
-                      if (!disableMotion)
-                        SizedBox.square(
-                          dimension: 14,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 1.8,
-                            color: tokens.colors.accent,
-                          ),
+            : Padding(
+                padding: EdgeInsets.symmetric(vertical: tokens.space.xs),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: tokens.space.sm,
+                  children: [
+                    if (!disableMotion && loadingMore)
+                      SizedBox.square(
+                        dimension: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 1.8,
+                          color: tokens.colors.accent,
                         ),
+                      ),
+                    if (loadingMore)
                       Text(
-                        loadingMore ? '正在加载更多分类...' : '继续下滑加载更多分类',
+                        '正在加载更多...',
                         style: tokens.typo.caption.copyWith(
                           fontSize: 12,
                           color: tokens.colors.textTertiary,
                         ),
                       ),
-                    ],
-                  ),
+                  ],
                 ),
               ),
       ),
@@ -264,30 +209,80 @@ class DiscoverCategoryRoamFooter extends StatelessWidget {
   }
 }
 
-class _CategoryRoamTile extends ConsumerWidget {
+class _CategoryRoamTile extends StatelessWidget {
   const _CategoryRoamTile({
     super.key,
     required this.category,
     required this.index,
-    required this.samplePlaylist,
-    required this.source,
     required this.onTap,
   });
 
   final PlaylistCategory category;
   final int index;
-  final Playlist? samplePlaylist;
-  final String source;
   final VoidCallback onTap;
 
-  static const _glowColors = [
-    Color(0xFFE54354),
-    Color(0xFFE07A2F),
-    Color(0xFF3B82F6),
-    Color(0xFF8B5CF6),
-    Color(0xFF10B981),
-    Color(0xFFEC4899),
+  // 柔和低饱和色板（浅色/深色各自调和），用于无独立封面时的分类徽章色块。
+  static const _lightSwatches = [
+    (Color(0xFFF3E4E6), Color(0xFFBC5A68)),
+    (Color(0xFFF4EAE0), Color(0xFFB8733E)),
+    (Color(0xFFE4ECF7), Color(0xFF4B77B5)),
+    (Color(0xFFECE6F7), Color(0xFF7B5FB8)),
+    (Color(0xFFE2F1EC), Color(0xFF3E8C75)),
+    (Color(0xFFF5E6EE), Color(0xFFB55A88)),
   ];
+
+  static const _darkSwatches = [
+    (Color(0xFF3A2429), Color(0xFFE58290)),
+    (Color(0xFF3A2C21), Color(0xFFE09E68)),
+    (Color(0xFF212D3F), Color(0xFF82B0E8)),
+    (Color(0xFF2E2640), Color(0xFFB096E6)),
+    (Color(0xFF1F3530), Color(0xFF70C2A9)),
+    (Color(0xFF3A2533), Color(0xFFE088B4)),
+  ];
+
+  static IconData _iconFor(PlaylistCategory category) {
+    final name = category.name;
+    if (name.contains('国风') || name.contains('古风')) {
+      return Icons.temple_buddhist_rounded;
+    }
+    if (name.contains('DJ') || name.contains('dj') || name.contains('舞曲')) {
+      return Icons.graphic_eq_rounded;
+    }
+    if (name.contains('经典') || name.contains('老歌') || name.contains('怀旧')) {
+      return Icons.album_rounded;
+    }
+    if (name.contains('动漫') || name.contains('二次元') || name.contains('游戏')) {
+      return Icons.auto_awesome_rounded;
+    }
+    if (name.contains('短视频') || name.contains('抖音') || name.contains('网红')) {
+      return Icons.bolt_rounded;
+    }
+    if (name.contains('情歌') || name.contains('伤感') || name.contains('恋爱')) {
+      return Icons.favorite_rounded;
+    }
+    if (name.contains('轻音乐') || name.contains('纯音乐') || name.contains('古典')) {
+      return Icons.piano_rounded;
+    }
+    if (name.contains('影视') || name.contains('综艺')) {
+      return Icons.movie_rounded;
+    }
+    if (name.contains('摇滚') || name.contains('电音') || name.contains('电子')) {
+      return Icons.headphones_rounded;
+    }
+    if (name.contains('夜') || name.contains('助眠') || name.contains('治愈')) {
+      return Icons.nightlight_round;
+    }
+    if (name.contains('运动') || name.contains('健身') || name.contains('驾驶')) {
+      return Icons.directions_run_rounded;
+    }
+    if (name.contains('儿童')) {
+      return Icons.child_care_rounded;
+    }
+    if (name.contains('K歌') || name.contains('说唱') || name.contains('民谣')) {
+      return Icons.mic_rounded;
+    }
+    return Icons.music_note_rounded;
+  }
 
   static String _subtitleFor(PlaylistCategory category) {
     final name = category.name;
@@ -322,30 +317,37 @@ class _CategoryRoamTile extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
     final home = NoraHomeTokens.of(context);
     final isDark = tokens.brightness == Brightness.dark;
     final disableMotion = MediaQuery.disableAnimationsOf(context);
-    final glowColor = _glowColors[index % _glowColors.length];
+    final swatches = isDark ? _darkSwatches : _lightSwatches;
+    final (tileTint, iconColor) = swatches[index % swatches.length];
     final radius = BorderRadius.circular(tokens.space.lg);
     final subtitle = _subtitleFor(category);
-    final sampleCoverUrl = samplePlaylist?.coverUrl;
-    final sampleSource = samplePlaylist?.sourceCode ?? SourceCode(source);
+    final iconData = _iconFor(category);
 
     final tile = Semantics(
       button: true,
       label: '${category.name}，$subtitle',
-      child: ClipRRect(
-        borderRadius: radius,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.07)
-                : Colors.white.withValues(alpha: 0.86),
-            borderRadius: radius,
-            border: Border.fromBorderSide(home.cardBorder),
-          ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: isDark ? Colors.white.withValues(alpha: 0.07) : Colors.white,
+          borderRadius: radius,
+          border: Border.fromBorderSide(home.cardBorder),
+          boxShadow: isDark
+              ? null
+              : [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.045),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+        ),
+        child: ClipRRect(
+          borderRadius: radius,
           child: Material(
             type: MaterialType.transparency,
             child: InkWell(
@@ -354,27 +356,28 @@ class _CategoryRoamTile extends ConsumerWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  // 左上角柔和氛围光晕
-                  PositionedDirectional(
-                    start: -16,
-                    top: -16,
-                    width: 82,
-                    height: 82,
-                    child: IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: RadialGradient(
-                            colors: [
-                              glowColor.withValues(alpha: isDark ? 0.20 : 0.16),
-                              Colors.transparent,
-                            ],
+                  // 仅深色模式保留极轻氛围光晕，浅色模式保持纯净白底
+                  if (isDark)
+                    PositionedDirectional(
+                      start: -16,
+                      top: -16,
+                      width: 82,
+                      height: 82,
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: RadialGradient(
+                              colors: [
+                                iconColor.withValues(alpha: 0.16),
+                                Colors.transparent,
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  // 右下角微倾圆角封面缩略图
+                  // 右下角柔和低饱和色块 + 语义分类图标（微倾圆角，避免重复人像封面）
                   PositionedDirectional(
                     end: -4,
                     bottom: -6,
@@ -382,60 +385,35 @@ class _CategoryRoamTile extends ConsumerWidget {
                       child: ExcludeSemantics(
                         child: Transform.rotate(
                           angle: 0.175,
-                          child: DecoratedBox(
+                          child: Container(
+                            width: 48,
+                            height: 48,
                             decoration: BoxDecoration(
+                              color: tileTint,
                               borderRadius: BorderRadius.circular(11),
+                              border: Border.all(
+                                color: isDark
+                                    ? Colors.white.withValues(alpha: 0.10)
+                                    : iconColor.withValues(alpha: 0.14),
+                                width: 1,
+                              ),
                               boxShadow: [
                                 BoxShadow(
                                   color: Colors.black.withValues(
-                                    alpha: isDark ? 0.34 : 0.20,
+                                    alpha: isDark ? 0.28 : 0.08,
                                   ),
-                                  blurRadius: 10,
-                                  offset: const Offset(0, 4),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 3),
                                 ),
                               ],
                             ),
-                            child: DecoratedBox(
-                              position: DecorationPosition.foreground,
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(11),
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.25),
-                                  width: 1,
-                                ),
+                            child: Center(
+                              child: Icon(
+                                iconData,
+                                size: 22,
+                                color: iconColor,
+                                applyTextScaling: false,
                               ),
-                              child: sampleCoverUrl != null
-                                  ? CoverImage(
-                                      semanticLabel: '',
-                                      size: 48,
-                                      borderRadius: BorderRadius.circular(11),
-                                      image: catalogCover(
-                                        ref,
-                                        sampleCoverUrl,
-                                        sampleSource,
-                                        preferHighResolution: false,
-                                      ),
-                                    )
-                                  : Container(
-                                      width: 48,
-                                      height: 48,
-                                      decoration: BoxDecoration(
-                                        borderRadius: BorderRadius.circular(11),
-                                        gradient: LinearGradient(
-                                          begin: Alignment.topLeft,
-                                          end: Alignment.bottomRight,
-                                          colors: [
-                                            glowColor.withValues(alpha: 0.85),
-                                            glowColor.withValues(alpha: 0.45),
-                                          ],
-                                        ),
-                                      ),
-                                      child: const Icon(
-                                        Icons.music_note_rounded,
-                                        size: 20,
-                                        color: Colors.white,
-                                      ),
-                                    ),
                             ),
                           ),
                         ),

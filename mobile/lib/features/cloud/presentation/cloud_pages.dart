@@ -3,9 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 import 'package:noramusic/core/logging/app_logger_provider.dart';
@@ -22,13 +20,14 @@ import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/designsystem/download_progress_panel.dart';
 import 'package:noramusic/domain/services/source_diagnostics_service.dart';
+import 'package:noramusic/features/cloud/presentation/account_immersive_view.dart';
 import 'package:noramusic/features/cloud/presentation/action_page.dart';
 import 'package:noramusic/features/cloud/presentation/playlist_editor.dart';
 import 'package:noramusic/features/profile/presentation/nickname_edit_sheet.dart';
 import 'package:noramusic/features/profile/presentation/user_avatar_picker_sheet.dart';
-import 'package:noramusic/features/profile/presentation/user_avatar_widget.dart';
 import 'package:noramusic/features/sources/application/source_diagnostics_providers.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
+import 'package:noramusic/routing/route_pages.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 云服务子页面的分区枚举，决定 CloudPage 渲染哪一块表单区域。
@@ -121,9 +120,8 @@ class _CloudPageState extends ActionPageState<CloudPage> {
           if (widget.section == CloudSection.backup && cloud.loggedIn) {
             await loadRemoteBackups(call);
           }
-          // 账号页三行的状态副文案（连接状态、最近同步、最近备份）在此预取。
-          // 失败只留空，不在账号页弹错误，用户进入对应子页时才看到可读失败原因。
-          if (widget.section == CloudSection.account && cloud.loggedIn) {
+          // 账号页状态副文案预取：未登录时也读取云服务器连接探测记录，已登录时额外读取最近备份时间。
+          if (widget.section == CloudSection.account) {
             await _loadAccountOverview(call);
           }
           if (widget.section == CloudSection.update) {
@@ -226,6 +224,7 @@ class _CloudPageState extends ActionPageState<CloudPage> {
   /// 再取云端最新备份时间。任一失败都只留空，不弹错误。
   Future<void> _loadAccountOverview(ServiceCall call) async {
     await _loadLinkedProbe();
+    if (!cloud.loggedIn) return;
     try {
       await _loadLastBackupTime(call);
     } catch (_) {
@@ -327,6 +326,13 @@ class _CloudPageState extends ActionPageState<CloudPage> {
     return '${part(local.month)}-${part(local.day)}';
   }
 
+  /// 云歌单与同步行的相对时间：1 分钟内明确展示「刚刚同步」。
+  String _relativeSyncTime(DateTime value) {
+    final diff = DateTime.now().difference(value);
+    if (diff.inMinutes < 1) return '刚刚同步';
+    return _relativeTime(value);
+  }
+
   /// 字节数到 KB/MB 的可读文案。
   String _sizeLabel(int bytes) {
     if (bytes < 1024) return '$bytes B';
@@ -377,6 +383,39 @@ class _CloudPageState extends ActionPageState<CloudPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.section == CloudSection.account && cloud.loggedIn) {
+      return AccountImmersiveView(
+        displayName: _displayName,
+        roleLabel: _roleLabel,
+        email: _displayEmail,
+        serverHost: cloud.base?.host,
+        serverConnected: cloud.base != null && _linkedProbe != null,
+        serverConfigured: cloud.base != null,
+        lastBackupAt: _lastBackupAt,
+        busy: busy,
+        statusWidget: actionStatus(),
+        formatSyncTime: _relativeSyncTime,
+        formatBackupTime: _relativeTime,
+        onBack: () => routeBack(context, '/profile'),
+        onEditNickname: () => showNicknameEditSheet(context),
+        onChangeAvatar: () => showUserAvatarPickerSheet(context),
+        onServerTap: () => context.push('/account/server'),
+        onSyncTap: () => context.push('/account/sync'),
+        onBackupTap: () => context.push('/account/backup'),
+        onLogout: () => run((call) async {
+          if (!await confirm(
+            '退出登录',
+            '退出后将暂停云端歌单同步，本地缓存歌曲不受影响。确定要退出吗？',
+          )) {
+            return;
+          }
+          final revoked = await cloud.logout();
+          call.check();
+          message = revoked ? '已退出登录' : '已在本机退出；远端会话未确认撤销';
+        }),
+      );
+    }
+
     final title = switch (widget.section) {
       CloudSection.account => '账号',
       CloudSection.server => '云服务器',
@@ -430,261 +469,78 @@ class _CloudPageState extends ActionPageState<CloudPage> {
   /// 展示昵称：优先服务端 nickname 字段，未设置时回退邮箱用户名部分。
   String get _displayName => cloud.displayName;
 
-  /// 账号分区：已登录显示身份卡与退出登录；未登录提供登录/注册（注册需邀请码），
+  /// 账号分区（未登录态）：提供登录/注册表单（注册需邀请码）与云端服务入口，
   /// 登录成功后清空敏感输入并立即同步、刷新歌单列表。
   List<Widget> accountWidgets() => [
-    if (cloud.loggedIn) ...[
-      PanelCard(
-        child: Row(
-          children: [
-            Semantics(
-              button: true,
-              label: '更换头像',
-              child: Tooltip(
-                message: '更换头像',
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: () {
-                      HapticFeedback.lightImpact();
-                      showUserAvatarPickerSheet(context);
-                    },
-                    child: SizedBox.square(
-                      dimension: 56,
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          const ExcludeSemantics(
-                            child: UserAvatarWidget(size: 56),
-                          ),
-                          PositionedDirectional(
-                            bottom: -2,
-                            end: -2,
-                            child: Container(
-                              width: 22,
-                              height: 22,
-                              decoration: BoxDecoration(
-                                color: NoraTokens.of(context).colors.surface,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: NoraTokens.of(context)
-                                      .colors
-                                      .textTertiary
-                                      .withValues(alpha: 0.28),
-                                ),
-                              ),
-                              child: Icon(
-                                Icons.photo_camera_outlined,
-                                size: 12,
-                                color: NoraTokens.of(context)
-                                    .colors
-                                    .textPrimary,
-                                applyTextScaling: false,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Semantics(
-                          button: true,
-                          label: '修改昵称',
-                          child: Tooltip(
-                            message: '修改昵称',
-                            child: Material(
-                              type: MaterialType.transparency,
-                              child: InkWell(
-                                key: const ValueKey('account-edit-nickname'),
-                                borderRadius: BorderRadius.circular(
-                                  NoraTokens.of(context).shape.sm,
-                                ),
-                                onTap: () {
-                                  HapticFeedback.lightImpact();
-                                  showNicknameEditSheet(context);
-                                },
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 4,
-                                    horizontal: 2,
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Flexible(
-                                        child: Text(
-                                          _displayName,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 18,
-                                            fontWeight: FontWeight.w700,
-                                            color: NoraTokens.of(
-                                              context,
-                                            ).colors.textPrimary,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Icon(
-                                        Icons.edit_outlined,
-                                        size: 16,
-                                        color: NoraTokens.of(
-                                          context,
-                                        ).colors.textTertiary,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      NoraBadge(_roleLabel, kind: NoraBadgeKind.plan),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  if (_displayEmail.isNotEmpty)
-                    _EmailRow(email: _displayEmail),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    ] else ...[
-      PanelCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: false, label: Text('登录')),
-                ButtonSegment(value: true, label: Text('注册')),
-              ],
-              selected: {register},
-              onSelectionChanged: busy
-                  ? null
-                  : (v) => setState(() => register = v.single),
-            ),
-            serviceField(email, '邮箱'),
-            serviceField(password, '密码', secret: true),
-            if (register) serviceField(invite, '邀请码', secret: true),
-            // 登录/注册是本分区唯一主按钮。
-            NoraPrimaryButton(
-              label: register ? '注册' : '登录',
-              icon: Icons.login,
-              fullWidth: true,
-              loading: busy,
-              onPressed: busy
-                  ? null
-                  : () => run((call) async {
-                      await cloud.authenticate(
-                        email.text,
-                        password.text,
-                        call,
-                        invite: register ? invite.text : null,
-                      );
-                      call.check();
-                      password.clear();
-                      invite.clear();
-                      await cloud.synchronize(call);
-                      await reload(call);
-                    }),
-            ),
-          ],
-        ),
-      ),
-    ],
-    if (cloud.loggedIn || isIOS) ...[
-      const SizedBox(height: 20),
-      const _GroupLabel('云端服务'),
-      const SizedBox(height: 10),
-      PanelCard(
-        padding: EdgeInsets.zero,
-        hoverable: false,
-        child: Column(
-          children: [
-            _CloudRow(
-              icon: Icons.cloud_outlined,
-              tint: const Color(0xFF2F80ED),
-              title: '云服务器',
-              subtitle: cloud.base?.host ?? '未配置',
-              trailing: _serverRowStatus(),
-              onTap: () => context.push('/account/server'),
-            ),
-            if (cloud.loggedIn) ...[
-              _RowDivider(),
-              Consumer(
-                builder: (context, ref, _) {
-                  final state = ref.watch(syncNotifierProvider);
-                  return _CloudRow(
-                    icon: Icons.sync,
-                    tint: const Color(0xFF7C3AED),
-                    title: '云歌单与同步',
-                    subtitle: '自动同步歌单与收藏',
-                    trailing: _MutedTime(
-                      state.lastSyncedAt == null
-                          ? '未同步'
-                          : _relativeTime(state.lastSyncedAt!),
-                    ),
-                    onTap: () => context.push('/account/sync'),
-                  );
-                },
-              ),
+    PanelCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, label: Text('登录')),
+              ButtonSegment(value: true, label: Text('注册')),
             ],
-            _RowDivider(),
-            _CloudRow(
-              icon: Icons.backup_outlined,
-              tint: const Color(0xFF059669),
-              title: '云备份',
-              subtitle: '导出与恢复歌单备份',
-              trailing: cloud.loggedIn
-                  ? _MutedTime(
-                      _lastBackupAt == null
-                          ? '未备份'
-                          : _relativeTime(_lastBackupAt!),
-                    )
-                  : null,
-              onTap: () => context.push('/account/backup'),
-            ),
-          ],
-        ),
+            selected: {register},
+            onSelectionChanged: busy
+                ? null
+                : (v) => setState(() => register = v.single),
+          ),
+          serviceField(email, '邮箱'),
+          serviceField(password, '密码', secret: true),
+          if (register) serviceField(invite, '邀请码', secret: true),
+          // 登录/注册是本分区唯一主按钮。
+          NoraPrimaryButton(
+            label: register ? '注册' : '登录',
+            icon: Icons.login,
+            fullWidth: true,
+            loading: busy,
+            onPressed: busy
+                ? null
+                : () => run((call) async {
+                    await cloud.authenticate(
+                      email.text,
+                      password.text,
+                      call,
+                      invite: register ? invite.text : null,
+                    );
+                    call.check();
+                    password.clear();
+                    invite.clear();
+                    await cloud.synchronize(call);
+                    await reload(call);
+                  }),
+          ),
+        ],
       ),
-    ],
-    // 退出登录降级为页面最底部的白底红字卡片按钮，并强制二次确认。
-    if (cloud.loggedIn) const SizedBox(height: 28),
-    if (cloud.loggedIn)
-      _DangerCardButton(
-        icon: Icons.logout,
-        label: '退出登录',
-        enabled: !busy,
-        onTap: () => run((call) async {
-          if (!await confirm(
-            '退出登录',
-            '退出后将暂停云端歌单同步，本地缓存歌曲不受影响。确定要退出吗？',
-          )) {
-            return;
-          }
-          final revoked = await cloud.logout();
-          call.check();
-          message = revoked ? '已退出登录' : '已在本机退出；远端会话未确认撤销';
-        }),
+    ),
+    const SizedBox(height: 20),
+    const _GroupLabel('云端服务'),
+    const SizedBox(height: 10),
+    PanelCard(
+      padding: EdgeInsets.zero,
+      hoverable: false,
+      child: Column(
+        children: [
+          _CloudRow(
+            icon: Icons.cloud_outlined,
+            tint: const Color(0xFF2F80ED),
+            title: '云服务器',
+            subtitle: cloud.base?.host ?? '未配置',
+            trailing: _serverRowStatus(),
+            onTap: () => context.push('/account/server'),
+          ),
+          _RowDivider(),
+          _CloudRow(
+            icon: Icons.backup_outlined,
+            tint: const Color(0xFF059669),
+            title: '云备份',
+            subtitle: '导出与恢复歌单备份',
+            onTap: () => context.push('/account/backup'),
+          ),
+        ],
       ),
+    ),
   ];
 
   /// 拼出完整服务器地址；协议单独选择，输入框只保存"域名+路径"部分。
@@ -1676,52 +1532,6 @@ class _MutedTime extends StatelessWidget {
     return Text(
       text,
       style: TextStyle(fontSize: 12, color: tokens.colors.textSecondary),
-    );
-  }
-}
-
-/// 邮箱行：13px 次级色文字 + 极简复制图标，点击复制到剪贴板并轻提示。
-class _EmailRow extends StatelessWidget {
-  /// 构造邮箱行。
-  const _EmailRow({required this.email});
-
-  /// 要展示与复制的邮箱。
-  final String email;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = NoraTokens.of(context);
-    void copy() {
-      Clipboard.setData(ClipboardData(text: email));
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(content: Text('已复制邮箱')));
-    }
-
-    return Row(
-      children: [
-        Flexible(
-          child: Text(
-            email,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 13, color: tokens.colors.textSecondary),
-          ),
-        ),
-        const SizedBox(width: 6),
-        Semantics(
-          button: true,
-          label: '复制邮箱',
-          child: InkWell(
-            onTap: copy,
-            borderRadius: tokens.shape.rXs,
-            child: Padding(
-              padding: const EdgeInsets.all(2),
-              child: Icon(Icons.copy, size: 14, color: tokens.colors.textSecondary),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }
