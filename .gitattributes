@@ -1,0 +1,39 @@
+# Keep text files LF in the repository and on checkout so Windows editors
+# cannot reintroduce CRLF churn into diffs.
+* text=auto eol=lf
+
+# Windows batch scripts must keep CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.bmp binary
+*.mp3 binary
+*.m4a binary
+*.wav binary
+*.aac binary
+*.flac binary
+*.ogg binary
+*.mp4 binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+*.jar binary
+*.aar binary
+*.so binary
+*.dylib binary
+*.apk binary
+*.aab binary
+*.jks binary
+*.keystore binary
+*.zip binary
+*.gz binary
+*.db binary
+*.noratheme binary
