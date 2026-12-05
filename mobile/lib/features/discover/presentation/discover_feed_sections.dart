@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show lerpDouble;
+import 'dart:ui' show ImageFilter, TileMode, lerpDouble;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -531,10 +531,10 @@ class _DiscoverPlaylistRailState extends State<DiscoverPlaylistRail> {
           0.0,
           constraints.maxWidth - padding.left,
         );
-        // 黄金横滑比例：首屏完整展示 2 张 + 第 3 张露出约 28%，避开半字裁切区。
+        // 黄金横滑比例：每屏约展示 2.35 列（露出第 3 张约 35%–40%），提升首屏浏览效率。
         final coverSize = math.min(
           math.max(0.0, constraints.maxWidth - padding.horizontal),
-          ((viewportFromStart - 2 * home.gridGap) / 2.28).clamp(132.0, 172.0),
+          ((viewportFromStart - 2 * home.gridGap) / 2.37).clamp(124.0, 160.0),
         );
         final tileHeight = DiscoverPlaylistCoverTile.tileHeight(
           context,
@@ -658,7 +658,7 @@ class _DiscoverPlaylistRailState extends State<DiscoverPlaylistRail> {
   }
 }
 
-class DiscoverPlaylistCoverTile extends ConsumerWidget {
+class DiscoverPlaylistCoverTile extends ConsumerStatefulWidget {
   const DiscoverPlaylistCoverTile({
     super.key,
     required this.playlist,
@@ -672,9 +672,9 @@ class DiscoverPlaylistCoverTile extends ConsumerWidget {
 
   static TextStyle titleStyleOf(NoraThemeTokens tokens) =>
       tokens.typo.body.copyWith(
-        fontSize: 13.5,
+        fontSize: 13,
         fontWeight: FontWeight.w500,
-        height: 1.3,
+        height: 1.36,
         color: tokens.colors.textPrimary,
       );
 
@@ -685,56 +685,223 @@ class DiscoverPlaylistCoverTile extends ConsumerWidget {
     return coverSize + tokens.space.sm + twoLineHeight;
   }
 
+  static final _playCountPattern = RegExp(r'(\d+(?:\.\d+)?[万亿wW])');
+
+  static String _badgeTextOf(Playlist playlist) {
+    final desc = playlist.description;
+    if (desc != null && desc.isNotEmpty) {
+      final match = _playCountPattern.firstMatch(desc);
+      if (match != null) return match.group(1)!;
+    }
+    return '精选';
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DiscoverPlaylistCoverTile> createState() =>
+      _DiscoverPlaylistCoverTileState();
+}
+
+class _DiscoverPlaylistCoverTileState
+    extends ConsumerState<DiscoverPlaylistCoverTile> {
+  bool _starting = false;
+
+  Future<void> _quickPlay() async {
+    if (_starting) return;
+    setState(() => _starting = true);
+    try {
+      final source = widget.playlist.sourceCode ?? SourceCode(widget.source);
+      final tracks = await ref.read(playlistPlaybackLoaderProvider)(
+        source,
+        widget.playlist.id,
+      );
+      if (!mounted) return;
+      if (tracks.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('此歌单暂无可播放歌曲')),
+        );
+        return;
+      }
+      await ref.read(playerProvider.notifier).playCatalogQueue(tracks);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('歌单播放失败，请重试')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _starting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
     final home = NoraHomeTokens.of(context);
+    final playlist = widget.playlist;
+    final coverSize = widget.coverSize;
     final image = playlist.coverUrl;
-    final sourceCode = playlist.sourceCode ?? SourceCode(source);
+    final sourceCode = playlist.sourceCode ?? SourceCode(widget.source);
     final coverRadius = BorderRadius.circular(tokens.space.lg);
+    final badgeText = DiscoverPlaylistCoverTile._badgeTextOf(playlist);
+
     return Semantics(
       button: true,
+      label: playlist.title,
       child: SizedBox(
         width: coverSize,
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
             borderRadius: coverRadius,
-            onTap: () => context.push(_playlistLocation(playlist, source)),
+            onTap: () =>
+                context.push(_playlistLocation(playlist, widget.source)),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ExcludeSemantics(
-                  child: DecoratedBox(
-                    position: DecorationPosition.foreground,
-                    decoration: BoxDecoration(
-                      borderRadius: coverRadius,
-                      border: Border.fromBorderSide(home.cardBorder),
-                    ),
-                    child: CoverImage(
-                      semanticLabel: '',
-                      size: coverSize,
-                      borderRadius: coverRadius,
-                      image: image == null
-                          ? null
-                          : catalogCover(
-                              ref,
-                              image,
-                              sourceCode,
-                              preferHighResolution: true,
+                SizedBox.square(
+                  dimension: coverSize,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      ExcludeSemantics(
+                        child: DecoratedBox(
+                          position: DecorationPosition.foreground,
+                          decoration: BoxDecoration(
+                            borderRadius: coverRadius,
+                            border: Border.fromBorderSide(home.cardBorder),
+                          ),
+                          child: CoverImage(
+                            semanticLabel: '',
+                            size: coverSize,
+                            borderRadius: coverRadius,
+                            image: image == null
+                                ? null
+                                : catalogCover(
+                                    ref,
+                                    image,
+                                    sourceCode,
+                                    preferHighResolution: true,
+                                  ),
+                          ),
+                        ),
+                      ),
+                      // 右上角半透明播放量/精选角标
+                      PositionedDirectional(
+                        top: 7,
+                        end: 7,
+                        child: IgnorePointer(
+                          child: ExcludeSemantics(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: const Color(0x940F1014),
+                                borderRadius: home.pillRadius,
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  spacing: 2,
+                                  children: [
+                                    const Icon(
+                                      Icons.play_arrow_rounded,
+                                      size: 11,
+                                      color: Colors.white,
+                                      applyTextScaling: false,
+                                    ),
+                                    Text(
+                                      badgeText,
+                                      maxLines: 1,
+                                      textScaler: TextScaler.noScaling,
+                                      style: const TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w600,
+                                        color: Colors.white,
+                                        height: 1.2,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
-                    ),
+                          ),
+                        ),
+                      ),
+                      // 右下角快捷播放按钮（扩大触控区防误触歌单详情）
+                      PositionedDirectional(
+                        bottom: 0,
+                        end: 0,
+                        child: Semantics(
+                          button: true,
+                          label: _starting
+                              ? '正在加载 ${playlist.title}'
+                              : '播放 ${playlist.title}',
+                          child: NoraButtonScale(
+                            enabled: !_starting,
+                            pressScale: MotionTokens.standard.iconPressScale,
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: _quickPlay,
+                              child: SizedBox.square(
+                                dimension: 44,
+                                child: Align(
+                                  alignment: AlignmentDirectional.bottomEnd,
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(
+                                      right: 8,
+                                      bottom: 8,
+                                    ),
+                                    child: Material(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.92,
+                                      ),
+                                      elevation: 2,
+                                      shadowColor: Colors.black.withValues(
+                                        alpha: 0.24,
+                                      ),
+                                      shape: const CircleBorder(),
+                                      child: SizedBox.square(
+                                        dimension: 28,
+                                        child: Center(
+                                          child: _starting
+                                              ? const SizedBox.square(
+                                                  dimension: 12,
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                        strokeWidth: 1.8,
+                                                        color: Color(
+                                                          0xFF16171B,
+                                                        ),
+                                                      ),
+                                                )
+                                              : const NoraFloatingPlayIcon(
+                                                  size: 16,
+                                                  color: Color(0xFF16171B),
+                                                ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                SizedBox(height: tokens.space.sm),
+                SizedBox(height: tokens.space.sm - 1),
                 Padding(
                   padding: EdgeInsets.symmetric(horizontal: tokens.space.xxs),
                   child: Text(
                     playlist.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: titleStyleOf(tokens),
+                    style: DiscoverPlaylistCoverTile.titleStyleOf(tokens),
                   ),
                 ),
               ],
@@ -811,10 +978,14 @@ class DiscoverChartsSliver extends StatelessWidget {
             0.0,
             constraints.maxWidth - padding.left,
           );
-          // 黄金横滑比例：首屏完整展示 2 张纯海报，第 3 张自然露出约 28%。
-          final posterWidth = ((viewportFromStart - 2 * home.gridGap) / 2.28)
-              .clamp(136.0, 176.0);
-          final posterHeight = posterWidth / posterAspectRatio;
+          // 编辑化榜单横滑比例：展示 2 张 + 第 3 张自然露出，保证单行标题与 2 首热歌预览舒展排布。
+          final posterWidth = ((viewportFromStart - 2 * home.gridGap) / 2.08)
+              .clamp(164.0, 192.0);
+          final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+          final posterHeight = math.max(
+            184.0,
+            (184.0 * textScale.clamp(1.0, 1.35)).ceilToDouble(),
+          );
           return SizedBox(
             height: posterHeight,
             child: ListView.separated(
@@ -889,45 +1060,68 @@ class _DiscoverChartPosterCardState
     }
   }
 
+  static String _chartCategoryTag(String title) {
+    if (title.contains('飙升')) return '飙升榜';
+    if (title.contains('新歌')) return '新歌榜';
+    if (title.contains('热歌') || title.contains('热播')) return '热歌榜';
+    if (title.contains('抖音') || title.contains('快手') || title.contains('短视频')) {
+      return '热梗榜';
+    }
+    if (title.contains('怀旧') || title.contains('经典')) return '经典榜';
+    if (title.contains('欧美') ||
+        title.contains('日语') ||
+        title.contains('韩语') ||
+        title.contains('粤语')) {
+      return '语种榜';
+    }
+    return '官方榜';
+  }
+
+  static String _chartUpdateSubtitle(String title) {
+    if (title.contains('飙升')) return '实时飙升 · 每日更新';
+    if (title.contains('新歌')) return '新歌速递 · 每日更新';
+    return '热度排行 · 每日更新';
+  }
+
+  static final _ambientBlur = ImageFilter.blur(
+    sigmaX: 22,
+    sigmaY: 22,
+    tileMode: TileMode.clamp,
+  );
+
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
     final home = NoraHomeTokens.of(context);
     final ink = tokens.colors.textOnAccent;
-    final scrim = tokens.colors.scrim;
     final chart = widget.chart;
     final sourceCode = chart.sourceCode ?? SourceCode(widget.source);
-    final query = chartPreviewProvider(
-      SongKey(sourceCode: sourceCode, remoteSongId: chart.id),
+    final previewState = ref.watch(
+      chartPreviewProvider(
+        SongKey(sourceCode: sourceCode, remoteSongId: chart.id),
+      ),
     );
-    final previewTrack = chart.coverUrl == null
-        ? ref.watch(query).value?.items.firstOrNull
-        : null;
-    final cover = chart.coverUrl != null
-        ? catalogCover(
-            ref,
-            chart.coverUrl!,
-            sourceCode,
-            preferHighResolution: true,
-          )
-        : (previewTrack == null
-              ? null
-              : catalogTrackCover(
-                  ref,
-                  previewTrack,
-                  preferHighResolution: true,
-                ));
+    final previewTracks = previewState.value?.items.take(2).toList() ?? const [];
+    final leadTrack = previewTracks.firstOrNull;
+    final leadCover = leadTrack == null
+        ? null
+        : catalogTrackCover(ref, leadTrack, preferHighResolution: false);
 
-    const fallbackPalettes = [
-      (Color(0xFF1D243B), Color(0xFF3E4B78)),
-      (Color(0xFF2B1D2E), Color(0xFF6B3553)),
-      (Color(0xFF172C2A), Color(0xFF2F635D)),
-      (Color(0xFF2D231A), Color(0xFF6E4E32)),
+    // 差异化编辑榜单色板（暖橙 / 深绯红 / 深海蓝 / 翡翠绿 / 暮色紫），彻底去第三方水印雷同感。
+    const editorialPalettes = [
+      (Color(0xFFD96432), Color(0xFF7D2A19), Color(0xFFFFB27D)),
+      (Color(0xFFB52D52), Color(0xFF56132E), Color(0xFFFF8AA8)),
+      (Color(0xFF215A99), Color(0xFF0E2547), Color(0xFF7CC0FF)),
+      (Color(0xFF1F7462), Color(0xFF0D3831), Color(0xFF7AE5CE)),
+      (Color(0xFF5E3FA3), Color(0xFF281952), Color(0xFFBBA3FF)),
     ];
-    final (gradStart, gradEnd) =
-        fallbackPalettes[widget.paletteIndex % fallbackPalettes.length];
+    final (gradStart, gradEnd, glowColor) =
+        editorialPalettes[widget.paletteIndex % editorialPalettes.length];
 
-    final posterRadius = BorderRadius.circular(tokens.space.lg);
+    final posterRadius = BorderRadius.circular(tokens.space.xl);
+    final tagLabel = _chartCategoryTag(chart.title);
+    final subLabel = _chartUpdateSubtitle(chart.title);
+
     return Semantics(
       button: true,
       label: chart.title,
@@ -936,6 +1130,7 @@ class _DiscoverChartPosterCardState
         child: Stack(
           fit: StackFit.expand,
           children: [
+            // 编辑化差异色底
             DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -945,26 +1140,49 @@ class _DiscoverChartPosterCardState
                 ),
               ),
             ),
-            if (cover != null)
+            // 若已拉取到首曲封面，仅作为低不透明度柔和氛围纹理叠加，不使用带水印的榜单原图。
+            if (leadCover != null)
               ExcludeSemantics(
-                child: FallbackImage(
-                  image: cover,
-                  placeholder: const SizedBox.shrink(),
+                child: Opacity(
+                  opacity: 0.24,
+                  child: ImageFiltered(
+                    imageFilter: _ambientBlur,
+                    child: Transform.scale(
+                      scale: 1.24,
+                      child: FallbackImage(
+                        image: leadCover,
+                        fit: BoxFit.cover,
+                        placeholder: const SizedBox.shrink(),
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            // 底部柔和深色渐变，确保任意亮色海报上的白色标题清晰可读。
+            // 右上角柔光层次
             DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: const Alignment(0.75, -0.75),
+                  radius: 1.05,
+                  colors: [
+                    glowColor.withValues(alpha: 0.34),
+                    Colors.transparent,
+                  ],
+                ),
+              ),
+            ),
+            // 底部深色渐变保证标题与热歌文字高对比度清晰可读
+            const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    scrim.withValues(alpha: 0.04),
-                    scrim.withValues(alpha: 0.08),
-                    scrim.withValues(alpha: 0.50),
-                    scrim.withValues(alpha: 0.88),
+                    Color(0x14000000),
+                    Color(0x3D000000),
+                    Color(0xAD000000),
                   ],
-                  stops: const [0, 0.46, 0.74, 1],
+                  stops: [0.0, 0.50, 1.0],
                 ),
               ),
             ),
@@ -974,26 +1192,166 @@ class _DiscoverChartPosterCardState
                 onTap: () =>
                     context.push(_playlistLocation(chart, widget.source)),
                 child: Padding(
-                  padding: EdgeInsets.all(tokens.space.md),
+                  padding: const EdgeInsets.all(14),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.end,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
+                      // 顶部：榜单类型胶囊标签
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.20),
+                          borderRadius: home.pillRadius,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          child: Text(
+                            tagLabel,
+                            maxLines: 1,
+                            textScaler: MediaQuery.textScalerOf(context)
+                                .clamp(maxScaleFactor: 1.2),
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 0.3,
+                              color: ink,
+                              height: 1.2,
+                            ),
+                          ),
+                        ),
+                      ),
+                      // 中部：前 2 首热歌预览
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: previewTracks.isNotEmpty
+                            ? Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                spacing: 4,
+                                children: [
+                                  for (
+                                    var i = 0;
+                                    i < previewTracks.length;
+                                    i++
+                                  )
+                                    Text.rich(
+                                      TextSpan(
+                                        children: [
+                                          TextSpan(
+                                            text: '${i + 1}  ',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                              color: ink,
+                                            ),
+                                          ),
+                                          TextSpan(
+                                            text: previewTracks[i].title,
+                                          ),
+                                          if (previewTracks[i]
+                                              .artists
+                                              .isNotEmpty)
+                                            TextSpan(
+                                              text:
+                                                  ' - ${previewTracks[i].artists.first.name}',
+                                              style: TextStyle(
+                                                color: ink.withValues(
+                                                  alpha: 0.68,
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        height: 1.3,
+                                        color: ink.withValues(alpha: 0.90),
+                                      ),
+                                    ),
+                                ],
+                              )
+                            : previewState.isLoading
+                            ? Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                spacing: 6,
+                                children: [
+                                  FractionallySizedBox(
+                                    widthFactor: 0.82,
+                                    child: Container(
+                                      height: 9,
+                                      decoration: BoxDecoration(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.22,
+                                        ),
+                                        borderRadius: home.pillRadius,
+                                      ),
+                                    ),
+                                  ),
+                                  FractionallySizedBox(
+                                    widthFactor: 0.64,
+                                    child: Container(
+                                      height: 9,
+                                      decoration: BoxDecoration(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.16,
+                                        ),
+                                        borderRadius: home.pillRadius,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : Text(
+                                chart.description?.trim().isNotEmpty == true
+                                    ? chart.description!.trim()
+                                    : '实时热度精选榜单',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  height: 1.35,
+                                  color: ink.withValues(alpha: 0.80),
+                                ),
+                              ),
+                      ),
+                      // 底部：强制单行标题 + 副标题 + 右侧统一规格白色圆形快捷播放按钮
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         spacing: tokens.space.xs,
                         children: [
                           Expanded(
-                            child: Text(
-                              chart.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: tokens.typo.bodyStrong.copyWith(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w600,
-                                height: 1.22,
-                                color: ink,
-                              ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  chart.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: tokens.typo.bodyStrong.copyWith(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                    height: 1.2,
+                                    color: ink,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  subLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    height: 1.2,
+                                    color: ink.withValues(alpha: 0.74),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                           Semantics(
@@ -1008,18 +1366,20 @@ class _DiscoverChartPosterCardState
                                 behavior: HitTestBehavior.opaque,
                                 onTap: _playChart,
                                 child: SizedBox.square(
-                                  dimension: tokens.heights.touchTarget,
+                                  dimension: 44,
                                   child: Align(
                                     alignment: AlignmentDirectional.bottomEnd,
                                     child: Material(
-                                      color: ink.withValues(alpha: 0.94),
-                                      elevation: 1.5,
-                                      shadowColor: scrim.withValues(
-                                        alpha: 0.30,
+                                      color: Colors.white.withValues(
+                                        alpha: 0.94,
+                                      ),
+                                      elevation: 2,
+                                      shadowColor: Colors.black.withValues(
+                                        alpha: 0.25,
                                       ),
                                       shape: const CircleBorder(),
                                       child: SizedBox.square(
-                                        dimension: 34,
+                                        dimension: 32,
                                         child: Center(
                                           child: AnimatedSwitcher(
                                             duration: MotionDurations.resolve(
@@ -1041,26 +1401,21 @@ class _DiscoverChartPosterCardState
                                                       ),
                                                     ),
                                             child: _starting
-                                                ? SizedBox.square(
-                                                    key: const ValueKey(
-                                                      'loading',
-                                                    ),
-                                                    dimension: 14,
+                                                ? const SizedBox.square(
+                                                    key: ValueKey('loading'),
+                                                    dimension: 13,
                                                     child:
                                                         CircularProgressIndicator(
                                                           strokeWidth: 2,
-                                                          color: scrim
-                                                              .withValues(
-                                                                alpha: 1,
-                                                              ),
+                                                          color: Color(
+                                                            0xFF16171B,
+                                                          ),
                                                         ),
                                                   )
-                                                : NoraFloatingPlayIcon(
-                                                    key: const ValueKey('play'),
-                                                    size: tokens.heights.iconMd,
-                                                    color: scrim.withValues(
-                                                      alpha: 1,
-                                                    ),
+                                                : const NoraFloatingPlayIcon(
+                                                    key: ValueKey('play'),
+                                                    size: 18,
+                                                    color: Color(0xFF16171B),
                                                   ),
                                           ),
                                         ),

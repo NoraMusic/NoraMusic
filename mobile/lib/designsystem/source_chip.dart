@@ -103,11 +103,18 @@ class SourceSelectorDivider extends StatelessWidget {
   /// 创建源选择器分隔线。
   const SourceSelectorDivider({super.key});
 
-  /// 渲染 1px 宽的发丝线。
+  /// 渲染 1px 宽的高对比度发丝分隔线。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    return Container(width: 1, height: 18, color: tokens.colors.hairline);
+    final isDark = tokens.brightness == Brightness.dark;
+    return Container(
+      width: 1,
+      height: 16,
+      color: isDark
+          ? Colors.white.withValues(alpha: 0.16)
+          : Colors.black.withValues(alpha: 0.12),
+    );
   }
 }
 

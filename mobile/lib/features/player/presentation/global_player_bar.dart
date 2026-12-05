@@ -115,20 +115,16 @@ class GlobalPlayerBar extends ConsumerWidget {
     final space = tokens.space;
     final t = (compactProgress ?? (compact ? 1.0 : 0.0)).clamp(0.0, 1.0);
     final isCompact = t >= 0.5;
-    final coverSize = shellChrome ? lerpDouble(40.0, 36.0, t)! : dimension;
-    final transportWidth = shellChrome ? lerpDouble(38.0, 34.0, t)! : 40.0;
-    final transportHeight = shellChrome ? lerpDouble(40.0, 36.0, t)! : 40.0;
-    final artistHeightFactor = shellChrome
-        ? 0.0
-        : (1.0 - t * 1.8).clamp(0.0, 1.0);
-    final artistOpacity = shellChrome
-        ? 0.0
-        : (1.0 - t * 2.2).clamp(0.0, 1.0);
+    final coverSize = shellChrome ? lerpDouble(38.0, 34.0, t)! : dimension;
+    final transportWidth = shellChrome ? lerpDouble(36.0, 34.0, t)! : 40.0;
+    final transportHeight = shellChrome ? lerpDouble(38.0, 36.0, t)! : 40.0;
+    final artistHeightFactor = (1.0 - t * 1.8).clamp(0.0, 1.0);
+    final artistOpacity = (1.0 - t * 2.2).clamp(0.0, 1.0);
     final playIconSize = shellChrome
-        ? lerpDouble(tokens.heights.iconLg + 4, tokens.heights.iconLg + 2, t)!
+        ? lerpDouble(tokens.heights.iconLg + 2, tokens.heights.iconLg, t)!
         : 26.0;
     final nextIconSize = shellChrome
-        ? lerpDouble(tokens.heights.iconLg + 2, tokens.heights.iconLg, t)!
+        ? lerpDouble(tokens.heights.iconLg, tokens.heights.iconMd + 2, t)!
         : 23.0;
 
     final content = GestureDetector(
@@ -147,192 +143,212 @@ class GlobalPlayerBar extends ConsumerWidget {
           ref.read(playerProvider.notifier).prev();
         }
       },
-      child: Padding(
-        padding: shellChrome
-            ? EdgeInsetsDirectional.fromSTEB(
-                lerpDouble(5.0, 4.0, t)!,
-                0,
-                space.sm,
-                0,
-              )
-            : const EdgeInsets.fromLTRB(7, 6, 10, 6),
-        child: Row(
-          children: [
-            Consumer(
-              key: ValueKey(track?.id ?? catalogTrack?.key.toString()),
-              child: CoverImage(
-                semanticLabel: '$displayTitle 封面',
-                size: coverSize,
-                image: artwork.image,
-                fallbackImage: artwork.fallback,
-                gradientColors: [
-                  tokens.colors.accent,
-                  tokens.colors.accentPress,
-                ],
-                title: displayTitle,
-                borderRadius: BorderRadius.zero,
-              ),
-              builder: (context, ref, cover) {
-                final progress = playerProvider.select(
-                  (state) => (
-                    state.playbackPosition ?? Duration(seconds: state.progress),
-                    state.duration,
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          Padding(
+            padding: shellChrome
+                ? EdgeInsetsDirectional.fromSTEB(
+                    lerpDouble(7.0, 5.0, t)!,
+                    0,
+                    lerpDouble(space.sm + 2, space.sm, t)!,
+                    0,
+                  )
+                : const EdgeInsets.fromLTRB(7, 6, 10, 6),
+            child: Row(
+              children: [
+                Consumer(
+                  key: ValueKey(track?.id ?? catalogTrack?.key.toString()),
+                  child: CoverImage(
+                    semanticLabel: '$displayTitle 封面',
+                    size: coverSize,
+                    image: artwork.image,
+                    fallbackImage: artwork.fallback,
+                    gradientColors: [
+                      tokens.colors.accent,
+                      tokens.colors.accentPress,
+                    ],
+                    title: displayTitle,
+                    borderRadius: BorderRadius.zero,
                   ),
-                );
-                final (position, duration) = noraIsVisible(context, ref)
-                    ? ref.watch(progress)
-                    : ref.read(progress);
-                return _MiniPlayerArtwork(
-                  dimension: coverSize,
-                  position: position,
-                  duration: duration,
-                  rate: catalogTrack == null ? 1.0 : state.rate,
-                  animate:
-                      animate &&
-                      state.isPlaying &&
-                      !state.isLoading &&
-                      !state.hasError,
-                  spinPeriod: Duration(
-                    milliseconds: tokens.player.scene.cover.spinDuration,
-                  ),
-                  cover: cover!,
-                );
-              },
-            ),
-            SizedBox(
-              width: shellChrome ? lerpDouble(space.sm + 2, space.sm, t)! : 11,
-            ),
-            Expanded(
-              child: AnimatedSwitcher(
-                duration: !animate
-                    ? Duration.zero
-                    : const Duration(milliseconds: 200),
-                switchInCurve: Curves.easeOutCubic,
-                switchOutCurve: Curves.easeInCubic,
-                layoutBuilder: (currentChild, previousChildren) => Stack(
-                  alignment: Alignment.centerLeft,
-                  children: [...previousChildren, ?currentChild],
+                  builder: (context, ref, cover) {
+                    final progress = playerProvider.select(
+                      (state) => (
+                        state.playbackPosition ??
+                            Duration(seconds: state.progress),
+                        state.duration,
+                      ),
+                    );
+                    final (position, duration) = noraIsVisible(context, ref)
+                        ? ref.watch(progress)
+                        : ref.read(progress);
+                    return _MiniPlayerArtwork(
+                      dimension: coverSize,
+                      position: position,
+                      duration: duration,
+                      rate: catalogTrack == null ? 1.0 : state.rate,
+                      animate:
+                          animate &&
+                          state.isPlaying &&
+                          !state.isLoading &&
+                          !state.hasError,
+                      spinPeriod: Duration(
+                        milliseconds: tokens.player.scene.cover.spinDuration,
+                      ),
+                      cover: cover!,
+                    );
+                  },
                 ),
-                child: Column(
-                  key: ValueKey(track?.id ?? displayTitle),
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      displayTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textScaler: isCompact
-                          ? MediaQuery.textScalerOf(context)
-                                .clamp(maxScaleFactor: 2.0)
-                          : null,
-                      style: (shellChrome
-                              ? tokens.typo.body
-                              : tokens.typo.caption)
-                          .copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: tokens.colors.textPrimary,
-                          ),
+                SizedBox(
+                  width: shellChrome
+                      ? lerpDouble(space.sm + 2, space.sm, t)!
+                      : 11,
+                ),
+                Expanded(
+                  child: AnimatedSwitcher(
+                    duration: !animate
+                        ? Duration.zero
+                        : const Duration(milliseconds: 200),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    layoutBuilder: (currentChild, previousChildren) => Stack(
+                      alignment: Alignment.centerLeft,
+                      children: [...previousChildren, ?currentChild],
                     ),
-                    if (displayArtist.isNotEmpty && artistHeightFactor > 0)
-                      ClipRect(
-                        child: Align(
-                          alignment: AlignmentDirectional.topStart,
-                          heightFactor: artistHeightFactor,
-                          child: Opacity(
-                            opacity: artistOpacity,
-                            child: Padding(
-                              padding: EdgeInsets.only(
-                                top: shellChrome ? space.xxs : 1,
+                    child: Column(
+                      key: ValueKey(track?.id ?? displayTitle),
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          displayTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textScaler: isCompact
+                              ? MediaQuery.textScalerOf(
+                                  context,
+                                ).clamp(maxScaleFactor: 2.0)
+                              : null,
+                          style: (shellChrome
+                                  ? tokens.typo.body
+                                  : tokens.typo.caption)
+                              .copyWith(
+                                fontSize: shellChrome ? 13.5 : null,
+                                height: 1.25,
+                                fontWeight: FontWeight.w600,
+                                color: tokens.colors.textPrimary,
                               ),
-                              child: Text(
-                                displayArtist,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: tokens.typo.label.copyWith(
-                                  fontWeight: FontWeight.w500,
-                                  color: tokens.colors.textSecondary,
+                        ),
+                        if (displayArtist.isNotEmpty && artistHeightFactor > 0)
+                          ClipRect(
+                            child: Align(
+                              alignment: AlignmentDirectional.topStart,
+                              heightFactor: artistHeightFactor,
+                              child: Opacity(
+                                opacity: artistOpacity,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(top: 1),
+                                  child: Text(
+                                    displayArtist,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: tokens.typo.label.copyWith(
+                                      fontSize: 10.5,
+                                      height: 1.2,
+                                      fontWeight: FontWeight.w500,
+                                      color: tokens.colors.textSecondary,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            SizedBox(width: shellChrome ? space.xs : 6),
-            _MiniTransportButton(
-              width: transportWidth,
-              height: transportHeight,
-              semanticLabel: state.isPlaying ? '暂停' : '播放',
-              onTap: state.isLoading
-                  ? null
-                  : () {
-                      HapticFeedback.lightImpact();
-                      ref.read(playerProvider.notifier).togglePlay();
-                    },
-              child: state.isLoading
-                  ? SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: tokens.colors.accent,
-                      ),
-                    )
-                  : AnimatedSwitcher(
-                      duration: !animate
-                          ? Duration.zero
-                          : const Duration(milliseconds: 150),
-                      transitionBuilder: (child, animation) => FadeTransition(
-                        opacity: animation,
-                        child: ScaleTransition(
-                          scale: Tween<double>(begin: 0.82, end: 1.0).animate(
-                            CurvedAnimation(
-                              parent: animation,
-                              curve: Curves.easeOutCubic,
-                            ),
-                          ),
-                          child: child,
-                        ),
-                      ),
-                      child: shellChrome && !state.isPlaying
-                          ? NoraFloatingPlayIcon(
-                              key: const ValueKey(false),
-                              size: playIconSize,
-                              color: tokens.colors.textPrimary,
-                            )
-                          : Icon(
-                              state.isPlaying
-                                  ? Icons.pause_rounded
-                                  : Icons.play_arrow_rounded,
-                              key: ValueKey(state.isPlaying),
-                              size: playIconSize,
-                              color: tokens.colors.textPrimary,
-                              applyTextScaling: shellChrome ? false : null,
-                            ),
+                      ],
                     ),
+                  ),
+                ),
+                SizedBox(width: shellChrome ? space.xs : 6),
+                _MiniTransportButton(
+                  width: transportWidth,
+                  height: transportHeight,
+                  semanticLabel: state.isPlaying ? '暂停' : '播放',
+                  onTap: state.isLoading
+                      ? null
+                      : () {
+                          HapticFeedback.lightImpact();
+                          ref.read(playerProvider.notifier).togglePlay();
+                        },
+                  child: state.isLoading
+                      ? SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: tokens.colors.accent,
+                          ),
+                        )
+                      : AnimatedSwitcher(
+                          duration: !animate
+                              ? Duration.zero
+                              : const Duration(milliseconds: 150),
+                          transitionBuilder: (child, animation) =>
+                              FadeTransition(
+                                opacity: animation,
+                                child: ScaleTransition(
+                                  scale: Tween<double>(begin: 0.82, end: 1.0)
+                                      .animate(
+                                        CurvedAnimation(
+                                          parent: animation,
+                                          curve: Curves.easeOutCubic,
+                                        ),
+                                      ),
+                                  child: child,
+                                ),
+                              ),
+                          child: shellChrome && !state.isPlaying
+                              ? NoraFloatingPlayIcon(
+                                  key: const ValueKey(false),
+                                  size: playIconSize,
+                                  color: tokens.colors.textPrimary,
+                                )
+                              : Icon(
+                                  state.isPlaying
+                                      ? Icons.pause_rounded
+                                      : Icons.play_arrow_rounded,
+                                  key: ValueKey(state.isPlaying),
+                                  size: playIconSize,
+                                  color: tokens.colors.textPrimary,
+                                  applyTextScaling: shellChrome ? false : null,
+                                ),
+                        ),
+                ),
+                SizedBox(width: shellChrome ? 2 : 0),
+                _MiniTransportButton(
+                  width: shellChrome ? transportWidth : 36,
+                  height: transportHeight,
+                  semanticLabel: '下一首',
+                  onTap: () {
+                    HapticFeedback.lightImpact();
+                    ref.read(playerProvider.notifier).next();
+                  },
+                  child: Icon(
+                    Icons.skip_next_rounded,
+                    size: nextIconSize,
+                    color: tokens.colors.textPrimary.withValues(alpha: 0.90),
+                    applyTextScaling: shellChrome ? false : null,
+                  ),
+                ),
+              ],
             ),
-            _MiniTransportButton(
-              width: shellChrome ? transportWidth : 36,
-              height: transportHeight,
-              semanticLabel: '下一首',
-              onTap: () {
-                HapticFeedback.lightImpact();
-                ref.read(playerProvider.notifier).next();
-              },
-              child: Icon(
-                shellChrome
-                    ? Icons.fast_forward_rounded
-                    : Icons.skip_next_rounded,
-                size: nextIconSize,
-                color: tokens.colors.textPrimary.withValues(alpha: 0.88),
-                applyTextScaling: shellChrome ? false : null,
-              ),
-            ),
-          ],
-        ),
+          ),
+          // 播放条底部内侧 2px 细播放进度条
+          const Positioned(
+            left: 18,
+            right: 18,
+            bottom: 0,
+            height: 2,
+            child: IgnorePointer(child: _MiniLinearProgressBar()),
+          ),
+        ],
       ),
     );
     if (shellChrome) {
@@ -531,6 +547,43 @@ class _MiniTransportButton extends StatelessWidget {
             width: width,
             height: height,
             child: Center(child: child),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 迷你播放条底部内侧的 2px 细播放进度条。
+class _MiniLinearProgressBar extends ConsumerWidget {
+  const _MiniLinearProgressBar();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = NoraTokens.of(context);
+    final progressSelector = playerProvider.select(
+      (state) => (
+        state.playbackPosition ?? Duration(seconds: state.progress),
+        state.duration,
+      ),
+    );
+    final (position, duration) = noraIsVisible(context, ref)
+        ? ref.watch(progressSelector)
+        : ref.read(progressSelector);
+    final ratio = duration == null || duration <= Duration.zero
+        ? 0.0
+        : (position.inMicroseconds / duration.inMicroseconds).clamp(0.0, 1.0);
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(2),
+      child: ColoredBox(
+        color: tokens.colors.textTertiary.withValues(alpha: 0.18),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: FractionallySizedBox(
+            widthFactor: ratio,
+            heightFactor: 1,
+            child: ColoredBox(color: tokens.colors.accent),
           ),
         ),
       ),

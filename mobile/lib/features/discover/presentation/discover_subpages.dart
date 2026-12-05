@@ -18,7 +18,9 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 发现页「推荐歌单」二级页：承载「热门 / 最新」切换、全部分类筛选与双列歌单网格。
 class DiscoverPlaylistsPage extends ConsumerStatefulWidget {
-  const DiscoverPlaylistsPage({super.key});
+  const DiscoverPlaylistsPage({super.key, this.initialCategory});
+
+  final String? initialCategory;
 
   @override
   ConsumerState<DiscoverPlaylistsPage> createState() =>
@@ -26,9 +28,19 @@ class DiscoverPlaylistsPage extends ConsumerStatefulWidget {
 }
 
 class _DiscoverPlaylistsPageState extends ConsumerState<DiscoverPlaylistsPage> {
-  String _category = '';
+  late String _category = widget.initialCategory ?? '';
   String? _categorySource;
   CatalogSort _sort = CatalogSort.hot;
+
+  @override
+  void didUpdateWidget(covariant DiscoverPlaylistsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialCategory != oldWidget.initialCategory &&
+        widget.initialCategory != null) {
+      _category = widget.initialCategory!;
+      _categorySource = null;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +52,9 @@ class _DiscoverPlaylistsPageState extends ConsumerState<DiscoverPlaylistsPage> {
       settingsProvider.select((settings) => settings.defaultPlatform),
     );
     final feedSource = discoveryCatalogSource(source, defaultPlatform);
-    final category = _categorySource == feedSource ? _category : '';
+    final category = _categorySource == null || _categorySource == feedSource
+        ? _category
+        : '';
     final query = recommendationsQuery(feedSource, _sort, category: category);
     final state = ref.watch(catalogFeedProvider(query));
     final controller = ref.read(catalogFeedProvider(query).notifier);

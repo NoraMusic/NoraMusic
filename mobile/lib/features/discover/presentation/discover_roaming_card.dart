@@ -37,8 +37,8 @@ class DiscoverRoamingCard extends ConsumerStatefulWidget {
 }
 
 class _DiscoverRoamingCardState extends ConsumerState<DiscoverRoamingCard> {
-  static const _preferredCoverSize = 108.0;
-  static const _deckStepOffset = 13.0;
+  static const _preferredCoverSize = 96.0;
+  static const _deckStepOffset = 10.0;
 
   bool _starting = false;
   int _playGeneration = 0;
@@ -162,6 +162,22 @@ class _DiscoverRoamingCardState extends ConsumerState<DiscoverRoamingCard> {
       },
     );
 
+    // 漫游曲池初次加载完成时，若底部播控条正在播放池中曲目，立即对齐到该曲目。
+    ref.listen<DiscoverRoamingState>(
+      discoverRoamingProvider(widget.source),
+      (previous, next) {
+        if ((previous == null || previous.tracks.isEmpty) &&
+            next.tracks.isNotEmpty) {
+          final currentKey = ref.read(playerProvider).catalogTrack?.key;
+          if (currentKey != null) {
+            ref
+                .read(discoverRoamingProvider(widget.source).notifier)
+                .syncToTrack(currentKey);
+          }
+        }
+      },
+    );
+
     final roaming = ref.watch(discoverRoamingProvider(widget.source));
     final (playingKey, isPlaying) = ref.watch(
       playerProvider.select(
@@ -169,16 +185,17 @@ class _DiscoverRoamingCardState extends ConsumerState<DiscoverRoamingCard> {
       ),
     );
 
+    final dark = tokens.brightness == Brightness.dark;
     final ink = colors.textOnAccent;
     final scrim = colors.scrim;
-    final contentPadding = EdgeInsets.all(space.lg);
+    final contentPadding = EdgeInsets.fromLTRB(space.lg, 14, 15, 14);
     final badgeStyle = tokens.typo.label.copyWith(
-      fontSize: 11.5,
+      fontSize: 11,
       fontWeight: FontWeight.w600,
       height: 1.2,
     );
     final titleStyle = tokens.typo.title.copyWith(
-      fontSize: 18,
+      fontSize: 17.5,
       fontWeight: FontWeight.w700,
       height: 1.24,
       letterSpacing: -0.25,
@@ -186,7 +203,7 @@ class _DiscoverRoamingCardState extends ConsumerState<DiscoverRoamingCard> {
     final artistStyle = tokens.typo.body.copyWith(
       fontSize: 12.5,
       fontWeight: FontWeight.w500,
-      height: 1.25,
+      height: 1.24,
     );
     final ctaTextStyle = tokens.typo.label.copyWith(
       fontSize: 12.5,
@@ -201,16 +218,16 @@ class _DiscoverRoamingCardState extends ConsumerState<DiscoverRoamingCard> {
         space.xxs +
         _roamingLineHeight(context, artistStyle).ceilToDouble();
     final ctaHeight = math.max(
-      36.0,
+      34.0,
       _roamingLineHeight(context, ctaTextStyle).ceilToDouble() + space.sm + 2,
     );
-    final leftMinHeight = badgeHeight + infoHeight + ctaHeight + space.md * 2;
+    final leftMinHeight = badgeHeight + infoHeight + ctaHeight + space.sm * 2;
     final minHeight =
         contentPadding.vertical + math.max(_preferredCoverSize, leftMinHeight);
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final height = math.max(minHeight, 158.0);
+        final height = math.max(minHeight, 142.0);
         final deck = _visibleDeck(roaming);
 
         if (deck.isEmpty) {
@@ -261,7 +278,7 @@ class _DiscoverRoamingCardState extends ConsumerState<DiscoverRoamingCard> {
           _preferredCoverSize,
           math.min(
             height - contentPadding.vertical,
-            constraints.maxWidth * 0.32,
+            constraints.maxWidth * 0.27,
           ),
         );
         final deckExtraWidth = (deck.length - 1) * _deckStepOffset;
@@ -611,7 +628,12 @@ class _DiscoverRoamingCardState extends ConsumerState<DiscoverRoamingCard> {
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         borderRadius: home.cardRadius,
-                        border: Border.fromBorderSide(home.cardBorder),
+                        border: Border.all(
+                          color: Colors.white.withValues(
+                            alpha: dark ? 0.12 : 0.22,
+                          ),
+                          width: 1,
+                        ),
                       ),
                     ),
                   ),
@@ -802,19 +824,20 @@ class _RoamingAmbientBackdrop extends StatelessWidget {
   final ImageProvider? image;
   final Duration duration;
 
-  static const _saturation = 1.45;
-  static const _brightness = 0.68;
-  static const _saturated = _saturation * _brightness;
-  static const _red = 0.213 * (1 - _saturation) * _brightness;
-  static const _green = 0.715 * (1 - _saturation) * _brightness;
-  static const _blue = 0.072 * (1 - _saturation) * _brightness;
-
-  static const _colorFilter = ColorFilter.matrix([
-    _red + _saturated, _green, _blue, 0, 0,
-    _red, _green + _saturated, _blue, 0, 0,
-    _red, _green, _blue + _saturated, 0, 0,
-    0, 0, 0, 1, 0,
-  ]);
+  static ColorFilter _colorFilterFor({required bool isDark}) {
+    const saturation = 1.38;
+    final brightness = isDark ? 0.68 : 0.80;
+    final saturated = saturation * brightness;
+    final red = 0.213 * (1 - saturation) * brightness;
+    final green = 0.715 * (1 - saturation) * brightness;
+    final blue = 0.072 * (1 - saturation) * brightness;
+    return ColorFilter.matrix([
+      red + saturated, green, blue, 0, 0,
+      red, green + saturated, blue, 0, 0,
+      red, green, blue + saturated, 0, 0,
+      0, 0, 0, 1, 0,
+    ]);
+  }
 
   static final _blur = ImageFilter.blur(
     sigmaX: 30,
@@ -824,8 +847,10 @@ class _RoamingAmbientBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = NoraThemeTokens.of(context).colors;
-    final dark = colors.scrim.withValues(alpha: 1);
+    final tokens = NoraThemeTokens.of(context);
+    final colors = tokens.colors;
+    final isDark = tokens.brightness == Brightness.dark;
+    final darkScrim = colors.scrim.withValues(alpha: 1);
 
     return ClipRect(
       child: Stack(
@@ -836,10 +861,18 @@ class _RoamingAmbientBackdrop extends StatelessWidget {
               gradient: LinearGradient(
                 begin: AlignmentDirectional.topStart,
                 end: AlignmentDirectional.bottomEnd,
-                colors: [
-                  Color.lerp(dark, colors.accent, 0.42)!,
-                  Color.lerp(dark, colors.textSecondary, 0.34)!,
-                ],
+                colors: isDark
+                    ? const [
+                        Color(0xFF272336),
+                        Color(0xFF3D2C28),
+                        Color(0xFF4A3524),
+                      ]
+                    : const [
+                        Color(0xFF443A54),
+                        Color(0xFF614946),
+                        Color(0xFF735843),
+                      ],
+                stops: const [0.0, 0.55, 1.0],
               ),
             ),
           ),
@@ -856,7 +889,7 @@ class _RoamingAmbientBackdrop extends StatelessWidget {
                     child: ImageFiltered(
                       imageFilter: _blur,
                       child: ColorFiltered(
-                        colorFilter: _colorFilter,
+                        colorFilter: _colorFilterFor(isDark: isDark),
                         child: Transform.scale(
                           scale: 1.28,
                           child: FallbackImage(
@@ -869,15 +902,28 @@ class _RoamingAmbientBackdrop extends StatelessWidget {
                     ),
                   ),
           ),
-          // 左侧深色柔和托底保证文字高对比度，右侧保持明亮让三封面叠层透出光感。
+          // 右侧柔和暖色氛围光晕，浅色模式柔化深色厚重感。
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: const Alignment(0.56, -0.40),
+                radius: 1.05,
+                colors: [
+                  const Color(0xFFFFC682).withValues(alpha: isDark ? 0.16 : 0.24),
+                  Colors.transparent,
+                ],
+              ),
+            ),
+          ),
+          // 左侧柔和托底保证文字高对比度，浅色模式下控制暗度避免沉重黑块感。
           DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: AlignmentDirectional.centerStart,
                 end: AlignmentDirectional.centerEnd,
                 colors: [
-                  dark.withValues(alpha: 0.50),
-                  dark.withValues(alpha: 0.16),
+                  darkScrim.withValues(alpha: isDark ? 0.48 : 0.34),
+                  darkScrim.withValues(alpha: isDark ? 0.14 : 0.08),
                 ],
               ),
             ),

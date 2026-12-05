@@ -228,7 +228,9 @@ class AppRouter {
                       'discoverPlaylists',
                       '推荐歌单',
                       AppRoutePaths.discover,
-                      builder: (_, _) => const DiscoverPlaylistsPage(),
+                      builder: (_, state) => DiscoverPlaylistsPage(
+                        initialCategory: state.uri.queryParameters['category'],
+                      ),
                     ),
                     _page(
                       'charts',
@@ -1018,10 +1020,9 @@ class _HomeTabShellState extends ConsumerState<_HomeTabShell> {
                       alignment: Alignment.bottomCenter,
                       clipBehavior: Clip.none,
                       children: [
-                        // 收敛底部边缘羽化（对齐 iOS 27 Scroll Edge Effect）：
-                        // 避免把滑入悬浮胶囊背后的彩色封面提前蒙灰，释放液态玻璃的折射与透色质感。
+                        // 底部柔和背景托底渐变，让彩色卡片在悬浮底栏后方平滑过渡而不抢夺文字对比度。
                         Positioned.fill(
-                          top: -space.md,
+                          top: -space.lg,
                           child: IgnorePointer(
                             child: DecoratedBox(
                               decoration: BoxDecoration(
@@ -1032,16 +1033,16 @@ class _HomeTabShellState extends ConsumerState<_HomeTabShell> {
                                     canvas.withValues(alpha: 0),
                                     canvas.withValues(
                                       alpha: tokens.brightness == Brightness.dark
-                                          ? 0.06
-                                          : 0.025,
+                                          ? 0.48
+                                          : 0.44,
                                     ),
                                     canvas.withValues(
                                       alpha: tokens.brightness == Brightness.dark
-                                          ? 0.18
-                                          : 0.08,
+                                          ? 0.90
+                                          : 0.88,
                                     ),
                                   ],
-                                  stops: const [0, 0.50, 1],
+                                  stops: const [0, 0.55, 1],
                                 ),
                               ),
                             ),

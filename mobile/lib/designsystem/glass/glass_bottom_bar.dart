@@ -16,12 +16,12 @@ double noraFloatingCapsuleWidth(BuildContext context) {
   return (screenWidth - tokens.space.xl * 2).clamp(200.0, 460.0);
 }
 
-/// 底部导航与迷你播放器共用半透明的主题底色（高通透低不透明度，呈现真实透镜折射而非乳白卡片）。
+/// 底部导航与迷你播放器共用净化后的半透明主题底色（高对比度、防彩色卡片透脏发灰）。
 Color noraFloatingCapsuleTint(NoraThemeTokens tokens) =>
     tokens.brightness == Brightness.dark
-    ? Color.lerp(tokens.colors.canvasElevated, Colors.white, 0.14)!
-          .withValues(alpha: 0.48)
-    : Colors.white.withValues(alpha: 0.56);
+    ? Color.lerp(tokens.colors.canvasElevated, const Color(0xFF1E2026), 0.50)!
+          .withValues(alpha: 0.82)
+    : Colors.white.withValues(alpha: 0.86);
 
 /// 构建底部液态玻璃导航胶囊，按渲染能力与减弱动态效果设置启用折射滑块。
 LiquidGlassTabBar buildNoraLiquidTabBar(
@@ -538,7 +538,7 @@ class NoraFloatingDockClearance extends InheritedWidget {
       height != oldWidget.height;
 }
 
-/// 单独更新尾部 Sliver，为滚动容器底部预留充足的 `padding-bottom`。
+/// 单独更新尾部 Sliver，校准滚动容器底部留白，既不被底栏遮挡又避免滑到底部出现大片空白。
 class NoraFloatingDockSpacer extends StatelessWidget {
   const NoraFloatingDockSpacer({super.key});
 
@@ -547,7 +547,7 @@ class NoraFloatingDockSpacer extends StatelessWidget {
     final space = NoraThemeTokens.of(context).space;
     return SliverToBoxAdapter(
       child: SizedBox(
-        height: NoraFloatingDockClearance.of(context) + space.huge + space.sm,
+        height: NoraFloatingDockClearance.of(context) + space.md,
       ),
     );
   }

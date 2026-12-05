@@ -804,8 +804,22 @@ class _GlassFloatingEdgePainter extends CustomPainter {
     canvas.drawRRect(rrect, sheenPaint);
 
     if (isDark) {
-      // 深色底完全交由 Shader 原生 specular + glow 渲染单一平滑光学高光边，
-      // 不再叠加第二层 RRect 描边，彻底杜绝 Android 端暗色模式下的双重亮边与肩部毛刺。
+      // 深色底补足 1px 玻璃轮廓高光描边，确保悬浮胶囊在深色彩色封面与暗底上均具清晰边界。
+      const darkStroke = 1.0;
+      final darkRimPaint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = darkStroke
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: 0.18 * opacity),
+            Colors.white.withValues(alpha: 0.08 * opacity),
+            Colors.white.withValues(alpha: 0.12 * opacity),
+          ],
+          stops: const [0.0, 0.52, 1.0],
+        ).createShader(rect);
+      canvas.drawRRect(rrect.deflate(darkStroke / 2), darkRimPaint);
       return;
     }
 

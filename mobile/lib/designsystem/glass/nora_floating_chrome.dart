@@ -68,7 +68,7 @@ class NoraFloatingGlass extends StatelessWidget {
         : NoraFloatingGlassMode.off;
 
     // 液态玻璃模式直接复用本项目统一的 NoraLiquidGlassSurface（真 Shader 折射 + 细腻色散 + 菲涅尔高光 + 接触阴影），
-    // 并以通透低不透明度底色让底层专辑封面色彩自然透出（Apple iOS 26/27 Color Spill）。
+    // 净化中性底色不透明度并叠加边缘高光描边，确保覆盖在彩色卡片上方时文字与图标高对比度、不发灰发脏。
     if (mode == NoraFloatingGlassMode.liquid) {
       return NoraLiquidGlassSurface(
         intensity: GlassIntensity.medium,
@@ -80,9 +80,9 @@ class NoraFloatingGlass extends StatelessWidget {
         glassOpacity: glassOpacity,
         padding: EdgeInsets.zero,
         tint: dark
-            ? Color.lerp(c.canvasElevated, Colors.white, 0.14)!
-                  .withValues(alpha: 0.48)
-            : Colors.white.withValues(alpha: 0.56),
+            ? Color.lerp(c.canvasElevated, const Color(0xFF1E2026), 0.50)!
+                  .withValues(alpha: 0.82)
+            : Colors.white.withValues(alpha: 0.86),
         child: Material(type: MaterialType.transparency, child: child),
       );
     }
@@ -91,8 +91,11 @@ class NoraFloatingGlass extends StatelessWidget {
     final (blur, fill) = switch (mode) {
       NoraFloatingGlassMode.off => (0.0, c.canvasElevated),
       NoraFloatingGlassMode.crystal => (
-        20.0,
-        c.canvasElevated.withValues(alpha: dark ? 0.52 : 0.46),
+        24.0,
+        dark
+            ? Color.lerp(c.canvasElevated, const Color(0xFF1E2026), 0.45)!
+                  .withValues(alpha: 0.82)
+            : Colors.white.withValues(alpha: 0.86),
       ),
       NoraFloatingGlassMode.liquid => (0.0, c.canvasElevated),
     };
@@ -106,9 +109,9 @@ class NoraFloatingGlass extends StatelessWidget {
           borderRadius: radius,
           border: Border.all(
             color: dark
-                ? c.textPrimary.withValues(alpha: 0.14)
-                : c.textPrimary.withValues(alpha: 0.07),
-            width: 0.7,
+                ? Colors.white.withValues(alpha: 0.16)
+                : c.textPrimary.withValues(alpha: 0.08),
+            width: 1.0,
           ),
         ),
         child: blur == 0
@@ -152,8 +155,8 @@ class NoraHomeTokens {
       innerRadius: tokens.shape.rSm,
       pillRadius: tokens.shape.rPill,
       cardBorderColor: dark
-          ? tokens.colors.hairline
-          : tokens.colors.textPrimary.withValues(alpha: 0.05),
+          ? Colors.white.withValues(alpha: 0.10)
+          : Colors.black.withValues(alpha: 0.06),
       sectionTitleStyle: tokens.typo.heading.copyWith(
         fontSize: 18,
         fontWeight: FontWeight.w600,
@@ -332,7 +335,7 @@ class _NoraFloatingHeaderState extends State<NoraFloatingHeader> {
 
   bool _handleScroll(ScrollNotification notification) {
     if (notification.depth == 0 && notification.metrics.axis == Axis.vertical) {
-      final scrolled = notification.metrics.pixels > 8.0;
+      final scrolled = notification.metrics.pixels > 44.0;
       if (scrolled != _scrolled) {
         setState(() => _scrolled = scrolled);
       }
@@ -350,7 +353,7 @@ class _NoraFloatingHeaderState extends State<NoraFloatingHeader> {
     final height = NoraFloatingHeader.heightOf(context);
     final enableBlur = NoraFloatingGlass.blurEnabledOf(context);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final fadeHeight = top + height + space.sm;
+    final fadeHeight = top + height + space.lg;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
@@ -371,8 +374,8 @@ class _NoraFloatingHeaderState extends State<NoraFloatingHeader> {
             onNotification: _handleScroll,
             child: widget.body,
           ),
-          // 顶部单次羽化滚动边缘（对齐 Apple iOS 26/27 Scroll Edge Effect）：
-          // 单 Pass dstIn 渐进模糊，无阶梯接缝、降低 Android GPU 开销，同时让封面色彩流畅滑入胶囊后方。
+          // 顶部渐进模糊 + 背景渐变遮罩（Progressive Blur + Top Scrim）：
+          // 默认静止态完全透明，向下滚动超过 44px 后平滑显现，彻底避免卡片顶进状态栏或被搜索栏腰斩文字。
           Positioned(
             top: 0,
             left: 0,
@@ -381,18 +384,41 @@ class _NoraFloatingHeaderState extends State<NoraFloatingHeader> {
             child: IgnorePointer(
               child: TweenAnimationBuilder<double>(
                 tween: Tween(end: _scrolled ? 1.0 : 0.0),
-                duration: reduceMotion ? Duration.zero : tokens.motion.normal,
+                duration: reduceMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
                 builder: (context, t, _) {
                   if (t <= 0.001) return const SizedBox.shrink();
                   final canvas = tokens.colors.canvas;
-                  return LiquidGlassScrollEdge(
-                    edge: LiquidGlassEdge.top,
-                    color: canvas.withValues(alpha: (dark ? 0.72 : 0.68) * t),
-                    blur: enableBlur ? 10.0 * t : 0.0,
-                    curve: Curves.easeOut,
-                    blurCurve: Curves.easeInOut,
-                    style: LiquidGlassScrollEdgeStyle.soft,
+                  return Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (enableBlur)
+                        LiquidGlassScrollEdge(
+                          edge: LiquidGlassEdge.top,
+                          color: canvas.withValues(alpha: 0.12 * t),
+                          blur: 14.0 * t,
+                          curve: Curves.easeOut,
+                          blurCurve: Curves.easeInOut,
+                          style: LiquidGlassScrollEdgeStyle.soft,
+                        ),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              canvas.withValues(alpha: 0.96 * t),
+                              canvas.withValues(alpha: 0.88 * t),
+                              canvas.withValues(alpha: 0.44 * t),
+                              canvas.withValues(alpha: 0.0),
+                            ],
+                            stops: const [0.0, 0.52, 0.78, 1.0],
+                          ),
+                        ),
+                      ),
+                    ],
                   );
                 },
               ),
