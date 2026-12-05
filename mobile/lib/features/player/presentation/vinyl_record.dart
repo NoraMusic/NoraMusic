@@ -1,9 +1,10 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart' show Ticker;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, Ticker;
 
 /// 黑胶唱片装饰组件，带物理启停惯性、固定环境光影、一体式底座唱臂与横滑切歌交互。
 class VinylRecord extends StatefulWidget {
@@ -424,12 +425,19 @@ class _RotatingVinylLabel extends StatefulWidget {
 
 class _RotatingVinylLabelState extends State<_RotatingVinylLabel>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  static const _steadyFrameInterval = Duration(
+    microseconds: Duration.microsecondsPerSecond ~/ 30,
+  );
+
   final ValueNotifier<double> _turns = ValueNotifier<double>(0.0);
   late final Ticker _ticker;
+  Timer? _steadyWakeup;
+  int? _steadyFrame;
 
   bool _motionEnabled = false;
   double _speed = 0.0;
-  Duration _lastElapsed = Duration.zero;
+  Duration? _lastFrameTime;
+  Duration? _nextSteadyFrameTime;
 
   @override
   void initState() {
@@ -443,6 +451,7 @@ class _RotatingVinylLabelState extends State<_RotatingVinylLabel>
     super.didChangeDependencies();
     _motionEnabled =
         TickerMode.valuesOf(context).enabled &&
+        (ModalRoute.isCurrentOf(context) ?? true) &&
         !MediaQuery.disableAnimationsOf(context);
     _syncRotation();
   }
@@ -450,7 +459,10 @@ class _RotatingVinylLabelState extends State<_RotatingVinylLabel>
   @override
   void didUpdateWidget(_RotatingVinylLabel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _syncRotation();
+    if (oldWidget.playing != widget.playing ||
+        oldWidget.duration != widget.duration) {
+      _syncRotation();
+    }
   }
 
   @override
@@ -466,8 +478,16 @@ class _RotatingVinylLabelState extends State<_RotatingVinylLabel>
         lifecycle == null || lifecycle == AppLifecycleState.resumed;
     final reduceMotion =
         binding.platformDispatcher.accessibilityFeatures.reduceMotion;
-    if (!_motionEnabled || !foreground || reduceMotion || widget.duration <= 0) {
+    if (!_motionEnabled ||
+        !foreground ||
+        reduceMotion ||
+        widget.duration <= 0) {
       _stopRotation();
+      return;
+    }
+    if (!widget.playing) {
+      _cancelSteadyFrame();
+    } else if (_steadyWakeup != null || _steadyFrame != null) {
       return;
     }
     if (!_ticker.isActive && (widget.playing || _speed > 0.0)) {
@@ -476,17 +496,30 @@ class _RotatingVinylLabelState extends State<_RotatingVinylLabel>
   }
 
   void _stopRotation() {
+    _cancelSteadyFrame();
     _ticker.stop();
-    _lastElapsed = Duration.zero;
+    _lastFrameTime = null;
     _speed = 0.0;
   }
 
-  void _onTick(Duration elapsed) {
-    final dtMs =
-        (elapsed - _lastElapsed).inMicroseconds /
-        Duration.microsecondsPerMillisecond;
-    _lastElapsed = elapsed;
-    if (dtMs <= 0.0) return;
+  void _cancelSteadyFrame() {
+    _steadyWakeup?.cancel();
+    _steadyWakeup = null;
+    final frame = _steadyFrame;
+    if (frame != null) {
+      SchedulerBinding.instance.cancelFrameCallbackWithId(frame);
+      _steadyFrame = null;
+    }
+    _nextSteadyFrameTime = null;
+  }
+
+  void _onTick(Duration _) {
+    final now = SchedulerBinding.instance.currentFrameTimeStamp;
+    final previous = _lastFrameTime;
+    _lastFrameTime = now;
+    if (previous == null || now <= previous) return;
+    final delta = now - previous;
+    final dtMs = delta.inMicroseconds / Duration.microsecondsPerMillisecond;
 
     if (widget.playing) {
       _speed = (_speed + dtMs / 480.0).clamp(0.0, 1.0);
@@ -499,14 +532,49 @@ class _RotatingVinylLabelState extends State<_RotatingVinylLabel>
       return;
     }
 
-    final effectiveSpeed = Curves.easeInOut.transform(_speed);
-    final deltaTurns = (dtMs / widget.duration) * effectiveSpeed;
+    _advance(delta, Curves.easeInOut.transform(_speed));
+    if (_speed == 1.0) {
+      _ticker.stop();
+      _scheduleSteadyFrame(now);
+    }
+  }
+
+  void _advance(Duration elapsed, double speed) {
+    final deltaTurns =
+        elapsed.inMicroseconds /
+        (widget.duration * Duration.microsecondsPerMillisecond) *
+        speed;
     _turns.value = (_turns.value + deltaTurns) % 1.0;
+  }
+
+  // 在临近目标时间时才请求屏幕帧，保留匀速的节拍，避免每个 vsync 都唤醒。
+  void _scheduleSteadyFrame(Duration now) {
+    final deadline = (_nextSteadyFrameTime ?? now) + _steadyFrameInterval;
+    final next = deadline > now ? deadline : now + _steadyFrameInterval;
+    _nextSteadyFrameTime = next;
+    // 提前少许排队，让请求落在目标时刻附近的 vsync 上。
+    final delay = next - now - const Duration(milliseconds: 3);
+    _steadyWakeup = Timer(delay, () {
+      _steadyWakeup = null;
+      _steadyFrame = SchedulerBinding.instance.scheduleFrameCallback(
+        _onSteadyFrame,
+      );
+    });
+  }
+
+  void _onSteadyFrame(Duration now) {
+    _steadyFrame = null;
+    final previous = _lastFrameTime;
+    if (previous == null) return;
+    _lastFrameTime = now;
+    if (now > previous) _advance(now - previous, 1.0);
+    _scheduleSteadyFrame(now);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _stopRotation();
     _ticker.dispose();
     _turns.dispose();
     super.dispose();

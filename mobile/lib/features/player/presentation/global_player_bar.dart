@@ -20,11 +20,20 @@ typedef _MiniPlayerState = ({
   PlaybackQueueItem? currentTrack,
   Track? catalogTrack,
   Track? resourceTrack,
-  double rate,
   bool isPlaying,
   bool isLoading,
-  bool hasError,
 });
+
+// 两个进度指示共用整秒位置，避免音频引擎的亚秒更新带动列表出帧。
+final _miniProgress = playerProvider.select(
+  (state) => (state.progress, state.duration),
+);
+
+double _miniProgressRatio(int seconds, Duration? duration) {
+  if (duration == null || duration <= Duration.zero) return 0;
+  return (seconds * Duration.microsecondsPerSecond / duration.inMicroseconds)
+      .clamp(0.0, 1.0);
+}
 
 /// Apple iOS 26 风格悬浮液态玻璃迷你播放胶囊，叠放于同宽液态玻璃导航胶囊上方。
 ///
@@ -68,10 +77,8 @@ class GlobalPlayerBar extends ConsumerWidget {
           currentTrack: state.currentTrack,
           catalogTrack: state.catalogTrack,
           resourceTrack: state.resourceTrack,
-          rate: state.rate,
           isPlaying: state.isPlaying,
           isLoading: state.isLoading,
-          hasError: state.playbackError != null,
         ),
       ),
     );
@@ -157,9 +164,10 @@ class GlobalPlayerBar extends ConsumerWidget {
                 : const EdgeInsets.fromLTRB(7, 6, 10, 6),
             child: Row(
               children: [
-                Consumer(
+                _MiniPlayerArtwork(
                   key: ValueKey(track?.id ?? catalogTrack?.key.toString()),
-                  child: CoverImage(
+                  dimension: coverSize,
+                  cover: CoverImage(
                     semanticLabel: '$displayTitle 封面',
                     size: coverSize,
                     image: artwork.image,
@@ -171,33 +179,6 @@ class GlobalPlayerBar extends ConsumerWidget {
                     title: displayTitle,
                     borderRadius: BorderRadius.zero,
                   ),
-                  builder: (context, ref, cover) {
-                    final progress = playerProvider.select(
-                      (state) => (
-                        state.playbackPosition ??
-                            Duration(seconds: state.progress),
-                        state.duration,
-                      ),
-                    );
-                    final (position, duration) = noraIsVisible(context, ref)
-                        ? ref.watch(progress)
-                        : ref.read(progress);
-                    return _MiniPlayerArtwork(
-                      dimension: coverSize,
-                      position: position,
-                      duration: duration,
-                      rate: catalogTrack == null ? 1.0 : state.rate,
-                      animate:
-                          animate &&
-                          state.isPlaying &&
-                          !state.isLoading &&
-                          !state.hasError,
-                      spinPeriod: Duration(
-                        milliseconds: tokens.player.scene.cover.spinDuration,
-                      ),
-                      cover: cover!,
-                    );
-                  },
                 ),
                 SizedBox(
                   width: shellChrome
@@ -379,97 +360,21 @@ class GlobalPlayerBar extends ConsumerWidget {
   }
 }
 
-class _MiniPlayerArtwork extends StatefulWidget {
+class _MiniPlayerArtwork extends StatelessWidget {
   const _MiniPlayerArtwork({
+    super.key,
     required this.dimension,
-    required this.position,
-    required this.duration,
-    required this.rate,
-    required this.animate,
-    required this.spinPeriod,
     required this.cover,
   });
 
   final double dimension;
-  final Duration position;
-  final Duration? duration;
-  final double rate;
-  final bool animate;
-  final Duration spinPeriod;
   final Widget cover;
-
-  double get progress {
-    final total = duration;
-    if (total == null || total <= Duration.zero) return 0;
-    return (position.inMicroseconds / total.inMicroseconds).clamp(0.0, 1.0);
-  }
-
-  @override
-  State<_MiniPlayerArtwork> createState() => _MiniPlayerArtworkState();
-}
-
-class _MiniPlayerArtworkState extends State<_MiniPlayerArtwork>
-    with TickerProviderStateMixin {
-  late final AnimationController _spin = AnimationController(vsync: this);
-  late final AnimationController _progress = AnimationController(
-    vsync: this,
-    value: widget.progress,
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.animate) _spin.repeat(period: widget.spinPeriod);
-  }
-
-  @override
-  void didUpdateWidget(_MiniPlayerArtwork oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!widget.animate) {
-      if (_spin.isAnimating) _spin.stop();
-    } else if (!_spin.isAnimating ||
-        widget.spinPeriod != oldWidget.spinPeriod) {
-      _spin.repeat(period: widget.spinPeriod);
-    }
-
-    if (widget.position == oldWidget.position &&
-        widget.duration == oldWidget.duration &&
-        widget.animate == oldWidget.animate) {
-      return;
-    }
-
-    final target = widget.progress;
-    final delta = widget.position - oldWidget.position;
-    final sampleInterval = Duration(
-      microseconds: (delta.inMicroseconds / widget.rate).round(),
-    );
-    // 正常播放在相邻位置之间逐帧插值，兼容本地直放每秒一次的更新。
-    // 切歌、暂停、缓冲和明显的进度跳转直接使用最新位置。
-    if (widget.animate &&
-        oldWidget.animate &&
-        widget.duration == oldWidget.duration &&
-        target > _progress.value &&
-        sampleInterval > Duration.zero &&
-        sampleInterval <= const Duration(milliseconds: 1100)) {
-      _progress.animateTo(target, duration: sampleInterval);
-    } else {
-      _progress.value = target;
-    }
-  }
-
-  @override
-  void dispose() {
-    _spin.dispose();
-    _progress.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final outerDimension = widget.dimension + 4;
-    final ringDimension = widget.dimension + 3;
+    final outerDimension = dimension + 4;
+    final ringDimension = dimension + 3;
     return SizedBox.square(
       dimension: outerDimension,
       child: Stack(
@@ -478,30 +383,28 @@ class _MiniPlayerArtworkState extends State<_MiniPlayerArtwork>
           NoraHero(
             tag: 'nora-active-player-artwork',
             borderRadius: BorderRadius.circular(999),
-            child: ClipOval(
-              child: RepaintBoundary(
-                child: reduceMotion
-                    ? widget.cover
-                    : RotationTransition(turns: _spin, child: widget.cover),
-              ),
-            ),
+            child: ClipOval(child: cover),
           ),
           IgnorePointer(
             child: SizedBox.square(
               dimension: ringDimension,
               child: RepaintBoundary(
-                child: AnimatedBuilder(
-                  animation: _progress,
-                  builder: (context, child) => CircularProgressIndicator(
-                    value: _progress.value,
-                    strokeWidth:
-                        tokens.components.miniPlayer.orbProgressThickness,
-                    strokeCap: StrokeCap.round,
-                    backgroundColor: tokens.brightness == Brightness.dark
-                        ? Colors.white.withValues(alpha: 0.12)
-                        : Colors.black.withValues(alpha: 0.07),
-                    color: tokens.colors.accent,
-                  ),
+                child: Consumer(
+                  builder: (context, ref, _) {
+                    final (seconds, duration) = noraIsVisible(context, ref)
+                        ? ref.watch(_miniProgress)
+                        : ref.read(_miniProgress);
+                    return CircularProgressIndicator(
+                      value: _miniProgressRatio(seconds, duration),
+                      strokeWidth:
+                          tokens.components.miniPlayer.orbProgressThickness,
+                      strokeCap: StrokeCap.round,
+                      backgroundColor: tokens.brightness == Brightness.dark
+                          ? Colors.white.withValues(alpha: 0.12)
+                          : Colors.black.withValues(alpha: 0.07),
+                      color: tokens.colors.accent,
+                    );
+                  },
                 ),
               ),
             ),
@@ -563,18 +466,9 @@ class _MiniLinearProgressBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = NoraTokens.of(context);
-    final progressSelector = playerProvider.select(
-      (state) => (
-        state.playbackPosition ?? Duration(seconds: state.progress),
-        state.duration,
-      ),
-    );
-    final (position, duration) = noraIsVisible(context, ref)
-        ? ref.watch(progressSelector)
-        : ref.read(progressSelector);
-    final ratio = duration == null || duration <= Duration.zero
-        ? 0.0
-        : (position.inMicroseconds / duration.inMicroseconds).clamp(0.0, 1.0);
+    final (seconds, duration) = noraIsVisible(context, ref)
+        ? ref.watch(_miniProgress)
+        : ref.read(_miniProgress);
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(2),
@@ -583,7 +477,7 @@ class _MiniLinearProgressBar extends ConsumerWidget {
         child: Align(
           alignment: AlignmentDirectional.centerStart,
           child: FractionallySizedBox(
-            widthFactor: ratio,
+            widthFactor: _miniProgressRatio(seconds, duration),
             heightFactor: 1,
             child: ColoredBox(color: tokens.colors.accent),
           ),
