@@ -390,6 +390,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                       visibleCount: _visibleCategoryCount,
                       loading: categoriesState.loading,
                       error: categoriesState.error,
+                      source: feedSource,
                       padding: insets,
                       onRetry: () => ref
                           .read(playlistCategoriesProvider(feedSource).notifier)

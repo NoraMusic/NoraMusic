@@ -538,6 +538,48 @@ final playlistPlaybackLoaderProvider =
       },
     );
 
+/// 分类卡片代表封面：按 `(source, categoryId)` 拉取该分类下前 6 张热门歌单封面，
+/// 按分类 ID 稳定错位选取以避免相邻分类撞图，优先级设为 metadata 并复用目录缓存。
+final categoryCoverProvider = FutureProvider.autoDispose
+    .family<Uri?, ({String source, String categoryId})>((ref, key) async {
+      final repository = ref.watch(musicCatalogRepositoryProvider);
+      final cancellation = CancellationSignal();
+      ref.onDispose(cancellation.cancel);
+      final scope = RequestScope(
+        requestId: 'category-cover-${key.source}-${key.categoryId}',
+        priority: RequestPriority.metadata,
+        generation: 0,
+        deadline: DateTime.now().toUtc().add(const Duration(seconds: 10)),
+        cancellation: cancellation,
+      );
+      try {
+        final lifetime = RequestLifetime(scope);
+        await lifetime.wait(SchedulerBinding.instance.endOfFrame);
+        lifetime.check();
+        final page = await lifetime.wait(
+          repository.recommendedPlaylists(
+            CatalogListRequest(
+              source: SourceCode(key.source),
+              page: PageRequest(page: 1, pageSize: 6),
+              sort: CatalogSort.hot,
+              category: key.categoryId,
+            ),
+            scope: scope,
+          ),
+        );
+        final covers = [
+          for (final item in page.items)
+            if (item.coverUrl != null) item.coverUrl!,
+        ];
+        if (covers.isEmpty) return null;
+        return covers[key.categoryId.hashCode.abs() % covers.length];
+      } catch (_) {
+        return null;
+      } finally {
+        cancellation.cancel();
+      }
+    });
+
 /// 曲目的补充封面来源：平台不支持独立封面时直接返回空；否则等内容帧渲染结束后才发起
 /// 封面请求（优先级 metadata），把带宽和首屏留给列表本身。
 final catalogTrackCoverProvider = FutureProvider.autoDispose

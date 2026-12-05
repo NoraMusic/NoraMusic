@@ -35,57 +35,11 @@ class PlayerGlassPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);
     final isDark = tokens.brightness == Brightness.dark;
-    final accent = tokens.colors.accent;
-    final shifted = HSLColor.fromColor(accent)
-        .withHue((HSLColor.fromColor(accent).hue + 28) % 360)
-        .toColor();
     final effectiveRadius = isPill
         ? tokens.shape.rPill
         : (borderRadius ?? BorderRadius.circular(22));
     final effectiveTint =
         tint ?? (isDark ? const Color(0x66161A26) : const Color(0x5EFFFFFF));
-
-    final content = Stack(
-      fit: StackFit.passthrough,
-      children: [
-        Positioned.fill(
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: const Alignment(0.85, -0.85),
-                  radius: 1.15,
-                  colors: [
-                    accent.withValues(alpha: isDark ? 0.10 : 0.07),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-        Positioned.fill(
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: const Alignment(-0.85, 0.80),
-                  radius: 1.25,
-                  colors: [
-                    shifted.withValues(alpha: isDark ? 0.08 : 0.055),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-        if (padding != null)
-          Padding(padding: padding!, child: child)
-        else
-          child,
-      ],
-    );
 
     final surface = NoraLiquidGlassSurface(
       intensity: GlassIntensity.medium,
@@ -93,7 +47,7 @@ class PlayerGlassPanel extends StatelessWidget {
       isPill: isPill,
       margin: margin,
       border: border,
-      padding: EdgeInsets.zero,
+      padding: padding,
       tint: effectiveTint,
       lite: false,
       enableBlur: true,
@@ -102,7 +56,7 @@ class PlayerGlassPanel extends StatelessWidget {
       interactiveTouch: onTap != null,
       width: width,
       height: height,
-      child: content,
+      child: child,
     );
 
     if (onTap != null) {

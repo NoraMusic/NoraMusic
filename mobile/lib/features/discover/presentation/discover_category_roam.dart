@@ -2,10 +2,15 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/designsystem/fallback_image.dart';
 import 'package:noramusic/designsystem/glass/nora_floating_chrome.dart';
 import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/playlist_category.dart';
+import 'package:noramusic/domain/models/song_key.dart';
+import 'package:noramusic/features/catalog/application/catalog_feed.dart';
+import 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
 import 'package:noramusic/features/discover/presentation/discover_feed_sections.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
@@ -57,7 +62,7 @@ class DiscoverCategoryRoamHeader extends StatelessWidget {
   }
 }
 
-/// 「分类漫游」双列轻量横卡网格（支持分批淡入渲染）。
+/// 「分类漫游」Apple Music 风格双色调（Duotone）双列海报网格（支持下滑渐进加载）。
 class DiscoverCategoryRoamSliver extends StatelessWidget {
   const DiscoverCategoryRoamSliver({
     super.key,
@@ -65,6 +70,7 @@ class DiscoverCategoryRoamSliver extends StatelessWidget {
     required this.visibleCount,
     required this.loading,
     required this.error,
+    required this.source,
     required this.padding,
     required this.onRetry,
     required this.onCategoryTap,
@@ -74,18 +80,17 @@ class DiscoverCategoryRoamSliver extends StatelessWidget {
   final int visibleCount;
   final bool loading;
   final AppError? error;
+  final String source;
   final EdgeInsets padding;
   final VoidCallback onRetry;
   final ValueChanged<PlaylistCategory> onCategoryTap;
 
+  static const _aspectRatio = 1.6; // 16:10
+  static const _spacing = 12.0;
+
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
-    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-    final tileHeight = math.max(
-      66.0,
-      (66.0 * textScale.clamp(1.0, 1.35)).ceilToDouble(),
-    );
 
     if (categories.isEmpty) {
       return SliverPadding(
@@ -98,15 +103,15 @@ class DiscoverCategoryRoamSliver extends StatelessWidget {
                     shrinkWrap: true,
                     primary: false,
                     physics: const NeverScrollableScrollPhysics(),
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      mainAxisSpacing: 10,
-                      crossAxisSpacing: 10,
-                      mainAxisExtent: tileHeight,
-                    ),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          mainAxisSpacing: _spacing,
+                          crossAxisSpacing: _spacing,
+                          childAspectRatio: _aspectRatio,
+                        ),
                     itemCount: 6,
                     itemBuilder: (_, _) => NoraSkeletonBox(
-                      height: tileHeight,
                       borderRadius: BorderRadius.circular(tokens.space.lg),
                     ),
                   ),
@@ -124,19 +129,20 @@ class DiscoverCategoryRoamSliver extends StatelessWidget {
     return SliverPadding(
       padding: padding,
       sliver: SliverGrid.builder(
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 2,
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          mainAxisExtent: tileHeight,
+          mainAxisSpacing: _spacing,
+          crossAxisSpacing: _spacing,
+          childAspectRatio: _aspectRatio,
         ),
         itemCount: count,
         itemBuilder: (context, index) {
           final category = categories[index];
-          return _CategoryRoamTile(
+          return _DuotoneCategoryCard(
             key: ValueKey('roam-cat-${category.id}'),
             category: category,
             index: index,
+            source: source,
             onTap: () {
               HapticFeedback.lightImpact();
               onCategoryTap(category);
@@ -209,36 +215,44 @@ class DiscoverCategoryRoamFooter extends StatelessWidget {
   }
 }
 
-class _CategoryRoamTile extends StatelessWidget {
-  const _CategoryRoamTile({
+class _DuotoneCategoryCard extends ConsumerWidget {
+  const _DuotoneCategoryCard({
     super.key,
     required this.category,
     required this.index,
+    required this.source,
     required this.onTap,
   });
 
   final PlaylistCategory category;
   final int index;
+  final String source;
   final VoidCallback onTap;
 
-  // 柔和低饱和色板（浅色/深色各自调和），用于无独立封面时的分类徽章色块。
-  static const _lightSwatches = [
-    (Color(0xFFF3E4E6), Color(0xFFBC5A68)),
-    (Color(0xFFF4EAE0), Color(0xFFB8733E)),
-    (Color(0xFFE4ECF7), Color(0xFF4B77B5)),
-    (Color(0xFFECE6F7), Color(0xFF7B5FB8)),
-    (Color(0xFFE2F1EC), Color(0xFF3E8C75)),
-    (Color(0xFFF5E6EE), Color(0xFFB55A88)),
+  // 低饱和高级莫兰迪 8 色板（与上方「私人漫游」「排行榜」的烟熏质感同源）。
+  static const _palette = [
+    Color(0xFF7D4450), // 烟熏酒红
+    Color(0xFF8A5846), // 暖陶土
+    Color(0xFF4D647D), // 雾霾蓝
+    Color(0xFF4A6B60), // 鼠尾草绿
+    Color(0xFF655675), // 暮光灰紫
+    Color(0xFF736152), // 暖咖棕
+    Color(0xFF556270), // 冷灰蓝
+    Color(0xFF855362), // 灰粉玫瑰
   ];
 
-  static const _darkSwatches = [
-    (Color(0xFF3A2429), Color(0xFFE58290)),
-    (Color(0xFF3A2C21), Color(0xFFE09E68)),
-    (Color(0xFF212D3F), Color(0xFF82B0E8)),
-    (Color(0xFF2E2640), Color(0xFFB096E6)),
-    (Color(0xFF1F3530), Color(0xFF70C2A9)),
-    (Color(0xFF3A2533), Color(0xFFE088B4)),
-  ];
+  // 去饱和度 + 适度提对比度（1.12x）+ 轻微提亮暗部（+8），保留清晰细节又避免暗部死黑。
+  static const _contrast = 1.12;
+  static const _lift = 8.0;
+  static const _r = 0.2126 * _contrast;
+  static const _g = 0.7152 * _contrast;
+  static const _b = 0.0722 * _contrast;
+  static const _crispGrayscaleFilter = ColorFilter.matrix([
+    _r, _g, _b, 0, _lift,
+    _r, _g, _b, 0, _lift,
+    _r, _g, _b, 0, _lift,
+    0, 0, 0, 1, 0,
+  ]);
 
   static IconData _iconFor(PlaylistCategory category) {
     final name = category.name;
@@ -284,194 +298,180 @@ class _CategoryRoamTile extends StatelessWidget {
     return Icons.music_note_rounded;
   }
 
-  static String _subtitleFor(PlaylistCategory category) {
-    final name = category.name;
-    if (name.contains('国风') || name.contains('古风')) return '古韵戏腔与丝竹';
-    if (name.contains('DJ') || name.contains('dj') || name.contains('舞曲')) {
-      return '节拍律动与热舞';
-    }
-    if (name.contains('经典') || name.contains('老歌')) return '跨越年代的旋律';
-    if (name.contains('动漫') || name.contains('二次元')) return '二次元燃曲精选';
-    if (name.contains('短视频') || name.contains('抖音')) return '近期刷屏热歌';
-    if (name.contains('情歌') || name.contains('伤感')) return '温柔心动旋律';
-    if (name.contains('网红') || name.contains('网络')) return '人气翻唱与热曲';
-    if (name.contains('轻音乐') || name.contains('纯音乐')) return '纯粹器乐与放松';
-    if (name.contains('影视')) return '原声与剧集金曲';
-    if (name.contains('怀旧')) return '时光里的老味道';
-    if (name.contains('流行')) return '当下热播精选';
-    if (name.contains('摇滚')) return '电吉他与现场感';
-    if (name.contains('民谣')) return '吉他与故事吟唱';
-    if (name.contains('电子') || name.contains('电音')) return '合成器与律动';
-    if (name.contains('欧美')) return '全球流行风向';
-    if (name.contains('粤语')) return '港乐黄金记忆';
-    if (name.contains('日语') || name.contains('日系')) return '日系清新与燃曲';
-    if (name.contains('韩语') || name.contains('韩流')) return '韩流人气热单';
-    if (name.contains('说唱') || name.contains('嘻哈')) return '节奏与押韵现场';
-    if (name.contains('治愈') || name.contains('放松')) return '温柔放空时刻';
-    if (name.contains('运动') || name.contains('健身')) return '高燃节奏补给';
-    if (name.contains('夜') || name.contains('助眠')) return '独处微醺歌单';
-    if (name.contains('古典')) return '传世名曲典藏';
-    if (name.contains('儿童')) return '童趣陪伴时光';
-    if (category.group.isNotEmpty) return '${category.group}精选';
-    return '精选歌单';
+  static Color _resolveThemeColor(Color raw, {required bool isDark}) {
+    if (!isDark) return raw;
+    final hsl = HSLColor.fromColor(raw);
+    return hsl.withLightness((hsl.lightness * 0.92).clamp(0.0, 1.0)).toColor();
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = NoraThemeTokens.of(context);
-    final home = NoraHomeTokens.of(context);
     final isDark = tokens.brightness == Brightness.dark;
     final disableMotion = MediaQuery.disableAnimationsOf(context);
-    final swatches = isDark ? _darkSwatches : _lightSwatches;
-    final (tileTint, iconColor) = swatches[index % swatches.length];
-    final radius = BorderRadius.circular(tokens.space.lg);
-    final subtitle = _subtitleFor(category);
-    final iconData = _iconFor(category);
+    final baseColor = _resolveThemeColor(
+      _palette[index % _palette.length],
+      isDark: isDark,
+    );
+    final lighterShade = Color.lerp(baseColor, Colors.white, 0.06)!;
+    final darkerShade = Color.lerp(baseColor, Colors.black, 0.16)!;
+    final radius = BorderRadius.circular(16);
 
-    final tile = Semantics(
+    final coverUrl = ref
+        .watch(categoryCoverProvider((source: source, categoryId: category.id)))
+        .value;
+    final coverImage = coverUrl == null
+        ? null
+        : catalogCover(
+            ref,
+            coverUrl,
+            SourceCode(source),
+            preferHighResolution: true,
+          );
+    final duotoneTint = Color.lerp(baseColor, Colors.white, 0.30)!;
+
+    final card = Semantics(
       button: true,
-      label: '${category.name}，$subtitle',
+      label: category.name,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: isDark ? Colors.white.withValues(alpha: 0.07) : Colors.white,
           borderRadius: radius,
-          border: Border.fromBorderSide(home.cardBorder),
           boxShadow: isDark
               ? null
               : [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.045),
-                    blurRadius: 10,
-                    offset: const Offset(0, 3),
+                    color: Colors.black.withValues(alpha: 0.07),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
                   ),
                 ],
         ),
         child: ClipRRect(
           borderRadius: radius,
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              borderRadius: radius,
-              onTap: onTap,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  // 仅深色模式保留极轻氛围光晕，浅色模式保持纯净白底
-                  if (isDark)
-                    PositionedDirectional(
-                      start: -16,
-                      top: -16,
-                      width: 82,
-                      height: 82,
-                      child: IgnorePointer(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: RadialGradient(
-                              colors: [
-                                iconColor.withValues(alpha: 0.16),
-                                Colors.transparent,
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  // 右下角柔和低饱和色块 + 语义分类图标（微倾圆角，避免重复人像封面）
-                  PositionedDirectional(
-                    end: -4,
-                    bottom: -6,
-                    child: IgnorePointer(
-                      child: ExcludeSemantics(
-                        child: Transform.rotate(
-                          angle: 0.175,
-                          child: Container(
-                            width: 48,
-                            height: 48,
-                            decoration: BoxDecoration(
-                              color: tileTint,
-                              borderRadius: BorderRadius.circular(11),
-                              border: Border.all(
-                                color: isDark
-                                    ? Colors.white.withValues(alpha: 0.10)
-                                    : iconColor.withValues(alpha: 0.14),
-                                width: 1,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(
-                                    alpha: isDark ? 0.28 : 0.08,
-                                  ),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 3),
-                                ),
-                              ],
-                            ),
-                            child: Center(
-                              child: Icon(
-                                iconData,
-                                size: 22,
-                                color: iconColor,
-                                applyTextScaling: false,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // 1. 低饱和莫兰迪主题色微渐变底层
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [lighterShade, darkerShade],
                   ),
-                  // 左侧标题与副标题
-                  Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(
-                      12,
-                      10,
-                      54,
-                      10,
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          category.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: tokens.typo.bodyStrong.copyWith(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                            height: 1.25,
-                            color: tokens.colors.textPrimary,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: tokens.typo.caption.copyWith(
-                            fontSize: 11,
-                            height: 1.25,
-                            color: tokens.colors.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
+              // 2. 清晰双色调融合层：高清封面去色提对比度 + 提亮莫兰迪色调制（modulate），兼顾主体清晰度与低饱和统一感
+              if (coverImage != null)
+                ExcludeSemantics(
+                  child: Opacity(
+                    opacity: 0.72,
+                    child: ColorFiltered(
+                      colorFilter: ColorFilter.mode(
+                        duotoneTint,
+                        BlendMode.modulate,
+                      ),
+                      child: ColorFiltered(
+                        colorFilter: _crispGrayscaleFilter,
+                        child: FallbackImage(
+                          image: coverImage,
+                          fit: BoxFit.cover,
+                          alignment: const Alignment(0, -0.3),
+                          placeholder: _FallbackGlyph(
+                            icon: _iconFor(category),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              else
+                ExcludeSemantics(
+                  child: _FallbackGlyph(icon: _iconFor(category)),
+                ),
+              // 3. 轻度底部保护渐变，确保左下角纯白标题始终清晰
+              const IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.transparent,
+                        Color(0x10000000),
+                        Color(0x4A000000),
+                      ],
+                      stops: [0.40, 0.74, 1.0],
+                    ),
+                  ),
+                ),
+              ),
+              // 4. 点击交互 + 左下角纯白加粗标题
+              Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  onTap: onTap,
+                  splashColor: Colors.white.withValues(alpha: 0.16),
+                  highlightColor: Colors.white.withValues(alpha: 0.08),
+                  child: Align(
+                    alignment: AlignmentDirectional.bottomStart,
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        12,
+                        10,
+                        12,
+                        10,
+                      ),
+                      child: Text(
+                        category.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          height: 1.2,
+                          letterSpacing: -0.2,
+                          color: Colors.white,
+                          shadows: [
+                            Shadow(
+                              color: Color(0x38000000),
+                              blurRadius: 6,
+                              offset: Offset(0, 1),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              // 5. 深色模式 0.5px 内高光描边，确保深色背景下边缘利落
+              IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: radius,
+                    border: Border.all(
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.14)
+                          : Colors.black.withValues(alpha: 0.05),
+                      width: 0.5,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
     );
 
-    if (disableMotion) return tile;
+    if (disableMotion) return card;
 
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0.0, end: 1.0),
-      duration: const Duration(milliseconds: 300),
+      duration: const Duration(milliseconds: 280),
       curve: Curves.easeOutCubic,
-      child: tile,
+      child: card,
       builder: (context, value, child) => Opacity(
         opacity: value,
         child: Transform.translate(
@@ -479,6 +479,35 @@ class _CategoryRoamTile extends StatelessWidget {
           child: child,
         ),
       ),
+    );
+  }
+}
+
+/// 暂无独立封面时的斜置大号半透明图标装饰。
+class _FallbackGlyph extends StatelessWidget {
+  const _FallbackGlyph({required this.icon});
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        PositionedDirectional(
+          end: -8,
+          bottom: -10,
+          child: Transform.rotate(
+            angle: -0.22,
+            child: Icon(
+              icon,
+              size: 64,
+              color: Colors.white.withValues(alpha: 0.22),
+              applyTextScaling: false,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

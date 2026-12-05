@@ -1,10 +1,10 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/designsystem/animations/nora_page_routes.dart';
 import 'package:noramusic/designsystem/animations/nora_motion.dart';
@@ -16,7 +16,6 @@ import 'package:noramusic/features/artist/presentation/artist_page.dart';
 import 'package:noramusic/features/discover/presentation/discover_page.dart';
 import 'package:noramusic/features/discover/presentation/discover_subpages.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
-import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/library/presentation/offline_page.dart';
 import 'package:noramusic/features/player/presentation/global_player_bar.dart';
 import 'package:noramusic/features/player/presentation/player_page.dart';
@@ -778,35 +777,6 @@ class AppRouter {
   );
 }
 
-final _floatingGlassProvider =
-    NotifierProvider<_FloatingGlassPreference, NoraFloatingGlassMode>(
-      _FloatingGlassPreference.new,
-    );
-
-class _FloatingGlassPreference extends Notifier<NoraFloatingGlassMode> {
-  static const _key = 'home-floating-glass';
-
-  @override
-  NoraFloatingGlassMode build() {
-    final saved = ref.watch(libraryPersistenceProvider).read(_key)?['mode'];
-    return NoraFloatingGlassMode.values.firstWhere(
-      (mode) => mode.name == saved,
-      orElse: () => NoraFloatingGlassMode.liquid,
-    );
-  }
-
-  void choose(NoraFloatingGlassMode mode) {
-    if (mode == state) return;
-    state = mode;
-    unawaited(
-      ref
-          .read(libraryPersistenceProvider)
-          .write(_key, {'mode': mode.name})
-          .catchError((Object _) {}),
-    );
-  }
-}
-
 /// 全应用分支页面统一共用的液态玻璃悬浮底栏与迷你播放器壳层。
 class _HomeTabShell extends ConsumerStatefulWidget {
   const _HomeTabShell({
@@ -938,7 +908,6 @@ class _HomeTabShellState extends ConsumerState<_HomeTabShell> {
         (s) => s.currentTrack != null || s.catalogTrack != null,
       ),
     );
-    final material = ref.watch(_floatingGlassProvider);
     final animate = noraAllowsMotion(context, ref);
     final tokens = NoraThemeTokens.of(context);
     final space = tokens.space;
@@ -982,7 +951,7 @@ class _HomeTabShellState extends ConsumerState<_HomeTabShell> {
               );
 
     return NoraFloatingGlassScope(
-      mode: material,
+      mode: NoraFloatingGlassMode.liquid,
       child: Scaffold(
         resizeToAvoidBottomInset: false,
         body: TweenAnimationBuilder<double>(
@@ -1020,37 +989,40 @@ class _HomeTabShellState extends ConsumerState<_HomeTabShell> {
                       alignment: Alignment.bottomCenter,
                       clipBehavior: Clip.none,
                       children: [
-                        // 底部柔和背景托底渐变，提高最下方 40px 不透明度，减少底层卡片在底栏和系统手势条后方透出的杂乱感。
+                        // 底部软羽化滚动边缘（Scroll Edge Effect）：
+                        // 替代 98% 不透明底色遮罩，让滚动内容自然虚化并穿过液态玻璃底栏。
                         Positioned.fill(
                           top: -space.lg,
                           child: IgnorePointer(
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    canvas.withValues(alpha: 0),
-                                    canvas.withValues(
-                                      alpha: tokens.brightness == Brightness.dark
-                                          ? 0.48
-                                          : 0.44,
+                            child: NoraGlassEffectsScope.enabledOf(context)
+                                ? LiquidGlassScrollEdge(
+                                    edge: LiquidGlassEdge.bottom,
+                                    color: canvas.withValues(
+                                      alpha:
+                                          tokens.brightness == Brightness.dark
+                                          ? 0.30
+                                          : 0.24,
                                     ),
-                                    canvas.withValues(
-                                      alpha: tokens.brightness == Brightness.dark
-                                          ? 0.90
-                                          : 0.88,
+                                    blur: 5.0,
+                                    curve: Curves.easeInCubic,
+                                    blurCurve:
+                                        LiquidGlassScrollEdge.defaultBlurCurve,
+                                    style: LiquidGlassScrollEdgeStyle.soft,
+                                  )
+                                : DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        colors: [
+                                          canvas.withValues(alpha: 0),
+                                          canvas.withValues(alpha: 0.92),
+                                          canvas,
+                                        ],
+                                        stops: const [0, 0.55, 1],
+                                      ),
                                     ),
-                                    canvas.withValues(
-                                      alpha: tokens.brightness == Brightness.dark
-                                          ? 0.98
-                                          : 0.97,
-                                    ),
-                                  ],
-                                  stops: const [0, 0.42, 0.72, 1],
-                                ),
-                              ),
-                            ),
+                                  ),
                           ),
                         ),
                         Padding(
@@ -1071,14 +1043,6 @@ class _HomeTabShellState extends ConsumerState<_HomeTabShell> {
                                   selectedIndex: widget.shell.currentIndex,
                                   onChanged: _activateTab,
                                   onExpand: _expandDock,
-                                  onMaterialChanged:
-                                      NoraGlassEffectsScope.enabledOf(context)
-                                      ? ref
-                                            .read(
-                                              _floatingGlassProvider.notifier,
-                                            )
-                                            .choose
-                                      : null,
                                   playerBuilder: hasTrack
                                       ? (compactProgress, height) =>
                                             GlobalPlayerBar(

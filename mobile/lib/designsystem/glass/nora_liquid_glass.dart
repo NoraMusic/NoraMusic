@@ -31,9 +31,10 @@ class NoraGlassEffectsScope extends InheritedWidget {
   final bool enabled;
 
   static bool enabledOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<NoraGlassEffectsScope>()
-          ?.enabled ??
-      true;
+      !MediaQuery.highContrastOf(context) &&
+      (context.dependOnInheritedWidgetOfExactType<NoraGlassEffectsScope>()
+              ?.enabled ??
+          true);
 
   @override
   bool updateShouldNotify(NoraGlassEffectsScope oldWidget) =>
@@ -173,12 +174,20 @@ class NoraLiquidGlassSurface extends StatelessWidget {
     }
 
     if (!NoraGlassEffectsScope.enabledOf(context)) {
+      final highContrast = MediaQuery.highContrastOf(context);
       final solid = tokens.colors.surface.withValues(alpha: 1.0);
       Widget solidBox = DecoratedBox(
         decoration: BoxDecoration(
           color: Color.alphaBlend(tint ?? Colors.transparent, solid),
           borderRadius: effectiveBorderRadius,
-          border: border ?? Border.all(color: tokens.colors.hairline),
+          border:
+              border ??
+              Border.all(
+                color: highContrast
+                    ? tokens.colors.hairlineStrong
+                    : tokens.colors.hairline,
+                width: highContrast ? 1.25 : 1.0,
+              ),
           boxShadow: shadows,
         ),
         child: ClipRRect(borderRadius: effectiveBorderRadius, child: content),
@@ -294,7 +303,7 @@ class NoraLiquidGlassSurface extends StatelessWidget {
     final resolvedRefractionIndex = isLite
         ? glass.refractionIndex + refractionBoost
         : ((floatingShadow
-                    ? glass.refractionIndex + 0.06
+                    ? glass.refractionIndex + 0.08
                     : (intensity == GlassIntensity.light
                           ? glass.refractionIndex - 0.04
                           : glass.refractionIndex)) +
@@ -329,7 +338,7 @@ class NoraLiquidGlassSurface extends StatelessWidget {
     final resolvedSaturation = isLite
         ? glass.saturation
         : (floatingShadow
-              ? (isDark ? 1.25 : 1.32)
+              ? (isDark ? 1.38 : 1.48)
               : glass.saturation);
 
     final style = LiquidGlassStyle(
@@ -410,60 +419,17 @@ class NoraLiquidGlassSurface extends StatelessWidget {
       );
     }
     if (!isLite && intensity == GlassIntensity.heavy) {
-      final accent = tokens.colors.accent;
-      final shifted = HSLColor.fromColor(accent)
-          .withHue((HSLColor.fromColor(accent).hue + 28) % 360)
-          .toColor();
-      content = Stack(
-        fit: StackFit.passthrough,
-        children: [
-          Positioned.fill(
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: const Alignment(0.85, -0.85),
-                    radius: 1.15,
-                    colors: [
-                      accent.withValues(alpha: isDark ? 0.12 : 0.09),
-                      Colors.transparent,
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Positioned.fill(
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: const Alignment(-0.85, 0.80),
-                    radius: 1.25,
-                    colors: [
-                      shifted.withValues(alpha: isDark ? 0.10 : 0.07),
-                      Colors.transparent,
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          content,
-        ],
-      );
-    }
-    if (!isLite && intensity == GlassIntensity.heavy) {
       content = LiquidGlassBatch(child: content);
     }
     if (intensity != GlassIntensity.heavy) {
       content = _InsideLiquidGlassScope(child: content);
     }
 
+    final disableMotion = MediaQuery.disableAnimationsOf(context);
     Widget surface = LiquidGlassLens(
       style: style,
       opacity: effectiveGlassOpacity,
-      touch: interactiveTouch
+      touch: interactiveTouch && !disableMotion
           ? const LiquidGlassTouch(flex: LiquidGlassFlex.subtle())
           : null,
       child: content,
@@ -529,7 +495,7 @@ class NoraLiquidGlassSurface extends StatelessWidget {
 
   double _shaderBlur() => switch (intensity) {
     GlassIntensity.light => 2.0,
-    GlassIntensity.medium => floatingShadow ? 7.5 : 3.0,
+    GlassIntensity.medium => floatingShadow ? 3.8 : 3.0,
     GlassIntensity.heavy => 16.0,
   };
 
@@ -581,7 +547,7 @@ class NoraLiquidGlassSurface extends StatelessWidget {
                       ? const Color(0x2EFFFFFF)
                       : const Color(0x42FFFFFF))),
       GlassIntensity.medium => floatingShadow
-          ? (isDark ? const Color(0x57303442) : const Color(0x38FFFFFF))
+          ? (isDark ? const Color(0x52262A36) : const Color(0x3DFFFFFF))
           : (isDark
                 ? const Color(0x52222634)
                 : (hasArtworkBackground
@@ -789,15 +755,15 @@ class _GlassFloatingEdgePainter extends CustomPainter {
         end: Alignment.bottomCenter,
         colors: isDark
             ? [
-                Colors.white.withValues(alpha: 0.08 * opacity),
-                Colors.white.withValues(alpha: 0.015 * opacity),
+                Colors.white.withValues(alpha: 0.05 * opacity),
+                Colors.white.withValues(alpha: 0.01 * opacity),
                 Colors.transparent,
               ]
             : [
-                Colors.white.withValues(alpha: 0.36 * opacity),
-                Colors.white.withValues(alpha: 0.02 * opacity),
+                Colors.white.withValues(alpha: 0.16 * opacity),
+                Colors.white.withValues(alpha: 0.015 * opacity),
                 Colors.transparent,
-                const Color(0xFF0F172A).withValues(alpha: 0.035 * opacity),
+                const Color(0xFF0F172A).withValues(alpha: 0.025 * opacity),
               ],
         stops: isDark ? const [0.0, 0.36, 1.0] : const [0.0, 0.28, 0.78, 1.0],
       ).createShader(rect);

@@ -1,12 +1,8 @@
-import 'dart:io' show Platform;
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter, lerpDouble;
+import 'dart:ui' show lerpDouble;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:noramusic/designsystem/glass/nora_floating_chrome.dart';
-import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
 /// 底部双层悬浮液态玻璃胶囊（迷你播放条 + 导航胶囊）的统一宽度，确保上下视觉等宽对齐。
@@ -16,123 +12,12 @@ double noraFloatingCapsuleWidth(BuildContext context) {
   return (screenWidth - tokens.space.xl * 2).clamp(200.0, 460.0);
 }
 
-/// 底部导航与迷你播放器共用净化后的半透明主题底色（高对比度、防彩色卡片透脏发灰）。
+/// 底部导航与迷你播放器共用清透液态玻璃底色，保留边缘折射通透感。
 Color noraFloatingCapsuleTint(NoraThemeTokens tokens) =>
     tokens.brightness == Brightness.dark
     ? Color.lerp(tokens.colors.canvasElevated, const Color(0xFF1E2026), 0.50)!
-          .withValues(alpha: 0.82)
-    : Colors.white.withValues(alpha: 0.86);
-
-/// 构建底部液态玻璃导航胶囊，按渲染能力与减弱动态效果设置启用折射滑块。
-LiquidGlassTabBar buildNoraLiquidTabBar(
-  BuildContext context, {
-  required int selectedIndex,
-  required ValueChanged<int> onChanged,
-  EdgeInsets? horizontalInsets,
-}) {
-  final tokens = NoraThemeTokens.of(context);
-  final isDark = tokens.brightness == Brightness.dark;
-  final isFlutterTest =
-      !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
-  final disableMotion = MediaQuery.disableAnimationsOf(context);
-  final effectsEnabled = NoraGlassEffectsScope.enabledOf(context);
-  final useGlassPill =
-      effectsEnabled &&
-      !isFlutterTest &&
-      !disableMotion &&
-      ImageFilter.isShaderFilterSupported;
-  final barWidth = horizontalInsets == null
-      ? noraFloatingCapsuleWidth(context)
-      : MediaQuery.sizeOf(context).width - horizontalInsets.horizontal;
-
-  return LiquidGlassTabBar(
-    width: barWidth,
-    height: 56,
-    margin: (horizontalInsets ?? EdgeInsets.zero).copyWith(bottom: 10),
-    itemPadding: 4,
-    selectedIndex: selectedIndex,
-    onChanged: onChanged,
-    items: const [
-      LiquidGlassTabBarItem(
-        icon: Icons.explore_outlined,
-        selectedIcon: Icons.explore_rounded,
-        label: '发现',
-      ),
-      LiquidGlassTabBarItem(
-        icon: Icons.person_outline_rounded,
-        selectedIcon: Icons.person_rounded,
-        label: '我的',
-      ),
-    ],
-    itemStyle: LiquidGlassTabItemStyle(
-      axis: Axis.horizontal,
-      iconSize: 22,
-      underGlassIconSize: 24,
-      labelFontSize: 13.5,
-      underGlassLabelFontSize: 14.5,
-      iconLabelGap: 7,
-      selectedColor: tokens.colors.accent,
-      unselectedColor: isDark
-          ? tokens.colors.textSecondary
-          : const Color(0xFF1E293B),
-      selectedFontWeight: FontWeight.w700,
-      unselectedFontWeight: FontWeight.w600,
-    ),
-    pillStyle: LiquidGlassTabPillStyle(
-      mode: useGlassPill
-          ? LiquidGlassPillMode.impellerOnly
-          : LiquidGlassPillMode.none,
-      animated: !disableMotion,
-      animationDuration: MotionDurations.tabSwitch,
-      confineToBar: true,
-      width: (barWidth - 10) / 2,
-      growHeight: 3,
-      growWidth: 4,
-      refractionIndex: 1.04,
-      refractionWidth: 24,
-      dispersion: 0.85,
-      rest: LiquidGlassStyle(
-        color: isDark
-            ? Colors.white.withValues(alpha: 0.14)
-            : const Color(0x1E0F172A),
-      ),
-    ),
-    style:
-        (isDark
-                ? LiquidGlassTabBar.defaultDarkStyle
-                : LiquidGlassTabBar.defaultStyle)
-            .copyWith(
-              color: effectsEnabled
-                  ? noraFloatingCapsuleTint(tokens)
-                  : tokens.colors.canvasElevated.withValues(alpha: 1.0),
-              blur: effectsEnabled ? 7.5 : 0,
-              saturation: isDark ? 1.25 : 1.32,
-              refractionIndex: 1.12,
-              refractionWidth: 16,
-              dispersion: 0.85,
-              specular: LiquidGlassLight.specular(
-                thickness: isDark ? 4.8 : 4.6,
-                sharpness: isDark ? 0.44 : 0.50,
-                angle: 39.0,
-                spread: isDark ? 0.56 : 0.72,
-                intensity: effectsEnabled ? (isDark ? 0.85 : 1.0) : 0,
-                color: isDark ? null : Colors.white.withValues(alpha: 0.72),
-              ),
-              glow: LiquidGlassLight.glow(
-                thickness: 9.0,
-                angle: 129.0,
-                spread: 0.42,
-                intensity: effectsEnabled ? (isDark ? 0.36 : 0.48) : 0,
-                color: isDark ? null : Colors.white.withValues(alpha: 0.35),
-              ),
-              shadow: LiquidGlassShadow(
-                blur: 22,
-                opacity: isDark ? 0.30 : 0.12,
-              ),
-              liteGlass: isFlutterTest || !effectsEnabled,
-            ),
-  );
-}
+          .withValues(alpha: 0.34)
+    : Colors.white.withValues(alpha: 0.26);
 
 /// iOS 26 Apple Music 风格液态玻璃悬浮底栏：
 /// 展开态为双层结构（迷你播放器 + 双 Tab 栏），向下滚动时通过两段式编排动画平滑形变为
@@ -147,7 +32,6 @@ class NoraFloatingDock extends StatelessWidget {
     required this.selectedIndex,
     required this.onChanged,
     this.onExpand,
-    this.onMaterialChanged,
     this.playerBuilder,
   });
 
@@ -159,7 +43,6 @@ class NoraFloatingDock extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int> onChanged;
   final VoidCallback? onExpand;
-  final ValueChanged<NoraFloatingGlassMode>? onMaterialChanged;
   final Widget Function(double compactProgress, double height)? playerBuilder;
 
   static double _horizontalProgress(double t) =>
@@ -215,7 +98,6 @@ class NoraFloatingDock extends StatelessWidget {
               selectedIndex: selectedIndex,
               compactProgress: t,
               onChanged: onChanged,
-              onMaterialChanged: onMaterialChanged,
             ),
           ),
         ),
@@ -273,7 +155,6 @@ class NoraFloatingDock extends StatelessWidget {
                             selectedIndex: selectedIndex,
                             compactProgress: t,
                             onChanged: onChanged,
-                            onMaterialChanged: onMaterialChanged,
                           ),
                         ),
                       ),
@@ -328,13 +209,11 @@ class _DockTabsContent extends StatelessWidget {
     required this.selectedIndex,
     required this.compactProgress,
     required this.onChanged,
-    this.onMaterialChanged,
   });
 
   final int selectedIndex;
   final double compactProgress;
   final ValueChanged<int> onChanged;
-  final ValueChanged<NoraFloatingGlassMode>? onMaterialChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -414,9 +293,6 @@ class _DockTabsContent extends StatelessWidget {
                   selected: i == selectedIndex,
                   compactProgress: compactProgress,
                   onPressed: () => onChanged(i),
-                  onMaterialChanged: i == selectedIndex
-                      ? onMaterialChanged
-                      : null,
                 ),
               ),
             ],
@@ -559,38 +435,12 @@ class _DockTab extends StatelessWidget {
     required this.selected,
     required this.compactProgress,
     required this.onPressed,
-    this.onMaterialChanged,
   });
 
   final int index;
   final bool selected;
   final double compactProgress;
   final VoidCallback onPressed;
-  final ValueChanged<NoraFloatingGlassMode>? onMaterialChanged;
-
-  Future<void> _showMaterials(BuildContext context) async {
-    final anchor = context.findRenderObject()! as RenderBox;
-    final overlay = Navigator.of(context, rootNavigator: true).overlay!;
-    final bounds = overlay.context.findRenderObject()! as RenderBox;
-    final current = NoraFloatingGlassMode.preferredOf(context);
-    final chosen = await showMenu<NoraFloatingGlassMode>(
-      context: context,
-      useRootNavigator: true,
-      position: RelativeRect.fromSize(
-        anchor.localToGlobal(Offset.zero, ancestor: bounds) & anchor.size,
-        bounds.size,
-      ),
-      items: [
-        for (final mode in NoraFloatingGlassMode.values)
-          CheckedPopupMenuItem(
-            value: mode,
-            checked: mode == current,
-            child: Text(mode.label),
-          ),
-      ],
-    );
-    if (chosen != null && context.mounted) onMaterialChanged?.call(chosen);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -604,9 +454,6 @@ class _DockTab extends StatelessWidget {
       compactProgress,
     )!;
     final iconColor = selected ? c.accent : c.textPrimary;
-    final onLongPress = onMaterialChanged == null
-        ? null
-        : () => _showMaterials(context);
 
     return Tooltip(
       message: label,
@@ -616,7 +463,6 @@ class _DockTab extends StatelessWidget {
         label: label,
         button: true,
         selected: selected,
-        onLongPressHint: onLongPress == null ? null : '选择悬浮栏材质',
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
@@ -628,8 +474,6 @@ class _DockTab extends StatelessWidget {
                 : Colors.black.withValues(alpha: 0.045),
             borderRadius: tokens.shape.rPill,
             onTap: onPressed,
-            onLongPress: onLongPress,
-            onSecondaryTap: onLongPress,
             child: ExcludeSemantics(
               child: Center(
                 child: FittedBox(

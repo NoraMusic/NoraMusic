@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:noramusic/designsystem/glass/nora_liquid_glass.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
@@ -67,7 +68,7 @@ class NoraFloatingGlass extends StatelessWidget {
         : NoraFloatingGlassMode.off;
 
     // 液态玻璃模式直接复用本项目统一的 NoraLiquidGlassSurface（真 Shader 折射 + 细腻色散 + 菲涅尔高光 + 接触阴影），
-    // 净化中性底色不透明度并叠加边缘高光描边，确保覆盖在彩色卡片上方时文字与图标高对比度、不发灰发脏。
+    // 不覆写高不透明 tint，保留清透水滴光学底色与真实折射层次。
     if (mode == NoraFloatingGlassMode.liquid) {
       return NoraLiquidGlassSurface(
         intensity: GlassIntensity.medium,
@@ -78,23 +79,20 @@ class NoraFloatingGlass extends StatelessWidget {
         excludeFromBatch: true,
         glassOpacity: glassOpacity,
         padding: EdgeInsets.zero,
-        tint: dark
-            ? Color.lerp(c.canvasElevated, const Color(0xFF1E2026), 0.50)!
-                  .withValues(alpha: 0.82)
-            : Colors.white.withValues(alpha: 0.86),
         child: Material(type: MaterialType.transparency, child: child),
       );
     }
 
     final radius = tokens.shape.rPill;
+    final highContrast = MediaQuery.highContrastOf(context);
     final (blur, fill) = switch (mode) {
       NoraFloatingGlassMode.off => (0.0, c.canvasElevated),
       NoraFloatingGlassMode.crystal => (
         24.0,
         dark
             ? Color.lerp(c.canvasElevated, const Color(0xFF1E2026), 0.45)!
-                  .withValues(alpha: 0.82)
-            : Colors.white.withValues(alpha: 0.86),
+                  .withValues(alpha: 0.70)
+            : Colors.white.withValues(alpha: 0.74),
       ),
       NoraFloatingGlassMode.liquid => (0.0, c.canvasElevated),
     };
@@ -107,10 +105,12 @@ class NoraFloatingGlass extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: radius,
           border: Border.all(
-            color: dark
-                ? Colors.white.withValues(alpha: 0.16)
-                : c.textPrimary.withValues(alpha: 0.08),
-            width: 1.0,
+            color: highContrast
+                ? c.hairlineStrong
+                : (dark
+                      ? Colors.white.withValues(alpha: 0.16)
+                      : c.textPrimary.withValues(alpha: 0.08)),
+            width: highContrast ? 1.25 : 1.0,
           ),
         ),
         child: blur == 0
@@ -373,13 +373,14 @@ class _NoraFloatingHeaderState extends State<NoraFloatingHeader> {
             onNotification: _handleScroll,
             child: widget.body,
           ),
-          // iOS 原生风格「滚动浮现通栏毛玻璃顶栏」：
-          // 静止态（<= 4px）完全透明；滚动后（> 4px）从状态栏顶部到搜索栏底边下方 10px 平滑浮现通栏毛玻璃底板 + 0.5px 极细分割线。
+          // 软羽化滚动边缘（Scroll Edge Effect）：
+          // 静止态（<= 4px）完全透明；滚动后用 LiquidGlassScrollEdge 柔和羽化内容边缘，
+          // 避免在悬浮玻璃胶囊背后叠加实心毛玻璃底板造成“玻璃叠玻璃”。
           Positioned(
             top: 0,
             left: 0,
             right: 0,
-            height: barHeight,
+            height: barHeight + 14.0,
             child: IgnorePointer(
               child: TweenAnimationBuilder<double>(
                 tween: Tween(end: _scrolled ? 1.0 : 0.0),
@@ -389,32 +390,19 @@ class _NoraFloatingHeaderState extends State<NoraFloatingHeader> {
                 curve: Curves.easeOutCubic,
                 builder: (context, t, _) {
                   if (t <= 0.001) return const SizedBox.shrink();
-                  final canvas = tokens.colors.canvas;
-                  final panel = DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: canvas.withValues(
-                        alpha: (dark ? 0.88 : 0.90) * t,
-                      ),
-                      border: Border(
-                        bottom: BorderSide(
-                          color: dark
-                              ? Colors.white.withValues(alpha: 0.08 * t)
-                              : Colors.black.withValues(alpha: 0.06 * t),
-                          width: 0.5,
-                        ),
-                      ),
-                    ),
-                  );
-                  return ClipRect(
-                    child: enableBlur
-                        ? BackdropFilter(
-                            filter: ImageFilter.blur(
-                              sigmaX: 20.0 * t,
-                              sigmaY: 20.0 * t,
-                            ),
-                            child: panel,
-                          )
-                        : panel,
+                  final surface = tokens.colors.canvasElevated;
+                  if (!enableBlur) {
+                    return ColoredBox(
+                      color: surface.withValues(alpha: t),
+                    );
+                  }
+                  return LiquidGlassScrollEdge(
+                    edge: LiquidGlassEdge.top,
+                    color: surface.withValues(alpha: (dark ? 0.30 : 0.24) * t),
+                    blur: 5.0 * t,
+                    curve: Curves.easeInCubic,
+                    blurCurve: LiquidGlassScrollEdge.defaultBlurCurve,
+                    style: LiquidGlassScrollEdgeStyle.soft,
                   );
                 },
               ),
@@ -504,27 +492,32 @@ class NoraFloatingHeaderAction extends StatelessWidget {
             alignment: Alignment.center,
             children: [
               if (badgeLabel case final label?)
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      icon,
-                      size: tokens.heights.iconSm + 2,
-                      color: tokens.colors.textPrimary,
-                      applyTextScaling: false,
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          icon,
+                          size: tokens.heights.iconSm + 2,
+                          color: tokens.colors.textPrimary,
+                          applyTextScaling: false,
+                        ),
+                        Text(
+                          label,
+                          maxLines: 1,
+                          style: tokens.typo.label.copyWith(
+                            fontSize: 11,
+                            height: 1.05,
+                            fontWeight: FontWeight.w700,
+                            color: tokens.colors.textSecondary,
+                          ),
+                        ),
+                      ],
                     ),
-                    Text(
-                      label,
-                      maxLines: 1,
-                      textScaler: TextScaler.noScaling,
-                      style: tokens.typo.label.copyWith(
-                        fontSize: 9,
-                        height: 1.05,
-                        fontWeight: FontWeight.w700,
-                        color: tokens.colors.textSecondary,
-                      ),
-                    ),
-                  ],
+                  ),
                 )
               else
                 Icon(

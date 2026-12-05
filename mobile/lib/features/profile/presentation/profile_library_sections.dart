@@ -75,7 +75,6 @@ class _LibraryAssetCard extends StatelessWidget {
     final tokens = NoraThemeTokens.of(context);
     final colors = tokens.colors;
     final isDark = tokens.brightness == Brightness.dark;
-    final blurEnabled = NoraFloatingGlass.blurEnabledOf(context);
     final radius = tokens.shape.rMd;
 
     final inner = DecoratedBox(
@@ -197,12 +196,7 @@ class _LibraryAssetCard extends StatelessWidget {
           ),
           child: ClipRRect(
             borderRadius: radius,
-            child: blurEnabled
-                ? BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-                    child: inner,
-                  )
-                : inner,
+            child: inner,
           ),
         ),
       ),
@@ -409,24 +403,19 @@ class _RecentTrackTile extends ConsumerWidget {
                         bottom: 8,
                         end: 8,
                         child: ClipOval(
-                          child: BackdropFilter(
-                            filter: ImageFilter.blur(
-                              sigmaX: playingThis ? 0 : 12,
-                              sigmaY: playingThis ? 0 : 12,
-                            ),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: playingThis
+                                  ? colors.accent
+                                  : const Color(0xA612141A),
+                              shape: BoxShape.circle,
+                              border: Border.all(
                                 color: playingThis
-                                    ? colors.accent
-                                    : const Color(0x8A12141A),
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: playingThis
-                                      ? Colors.white.withValues(alpha: 0.28)
-                                      : Colors.white.withValues(alpha: 0.36),
-                                  width: 0.9,
-                                ),
-                                boxShadow: [
+                                    ? Colors.white.withValues(alpha: 0.28)
+                                    : Colors.white.withValues(alpha: 0.36),
+                                width: 0.9,
+                              ),
+                              boxShadow: [
                                   BoxShadow(
                                     color: Colors.black.withValues(
                                       alpha: dark ? 0.36 : 0.22,
@@ -452,8 +441,7 @@ class _RecentTrackTile extends ConsumerWidget {
                             ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
                   ),
                 ),
               ),

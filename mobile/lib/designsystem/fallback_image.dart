@@ -13,6 +13,7 @@ class FallbackImage extends StatelessWidget {
     this.width,
     this.height,
     this.fit = BoxFit.cover,
+    this.alignment = Alignment.center,
     this.shimmerWhileLoading = false,
   });
 
@@ -30,6 +31,9 @@ class FallbackImage extends StatelessWidget {
   /// 图片裁剪方式。
   final BoxFit fit;
 
+  /// 图片在容器内的对齐方式。
+  final AlignmentGeometry alignment;
+
   /// 远程主图等待首帧期间，在还没有可展示图片时显示骨架。
   final bool shimmerWhileLoading;
 
@@ -44,6 +48,8 @@ class FallbackImage extends StatelessWidget {
           width: width,
           height: height,
           fit: fit,
+          alignment: alignment,
+          filterQuality: FilterQuality.medium,
           frameBuilder: (_, child, frame, synchronous) =>
               frame != null || synchronous ? child : loading ?? fallback,
           errorBuilder: (_, _, _) => fallback,

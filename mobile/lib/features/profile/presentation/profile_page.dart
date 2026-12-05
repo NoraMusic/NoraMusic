@@ -465,7 +465,7 @@ class _HeaderFrostedPill extends StatelessWidget {
           borderRadius: radius,
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 34),
+            constraints: const BoxConstraints(minHeight: 44),
             child: Center(child: child),
           ),
         ),
@@ -490,12 +490,7 @@ class _HeaderFrostedPill extends StatelessWidget {
         ),
         child: ClipRRect(
           borderRadius: radius,
-          child: blurEnabled
-              ? BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-                  child: surface,
-                )
-              : surface,
+          child: surface,
         ),
       ),
     );
@@ -536,7 +531,7 @@ class _HeaderFrostedCircle extends StatelessWidget {
         child: InkWell(
           customBorder: const CircleBorder(),
           onTap: onTap,
-          child: SizedBox.square(dimension: 34, child: Center(child: child)),
+          child: SizedBox.square(dimension: 44, child: Center(child: child)),
         ),
       ),
     );
@@ -560,12 +555,7 @@ class _HeaderFrostedCircle extends StatelessWidget {
                   ],
           ),
           child: ClipOval(
-            child: blurEnabled
-                ? BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-                    child: surface,
-                  )
-                : surface,
+            child: surface,
           ),
         ),
       ),
