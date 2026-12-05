@@ -980,7 +980,7 @@ Future<void> _showPlaylistActions(
 
 enum _PlaylistAction { open, addToFavorites, delete }
 
-/// 歌单来源紧凑视觉标签：优先展示平台 Logo + 简称，无平台时展示本地自建标识。
+/// 歌单来源紧凑视觉标签：平台歌单展示柔和品牌色胶囊 + 品牌色圆点 + 简称，本地自建展示中性标识。
 class _PlaylistSourceBadge extends StatelessWidget {
   const _PlaylistSourceBadge({required this.playlist});
 
@@ -989,30 +989,62 @@ class _PlaylistSourceBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
-    final home = NoraHomeTokens.of(context);
     final colors = tokens.colors;
+    final isDark = tokens.brightness == Brightness.dark;
     final platform = playlist.platform;
     final hasPlatform = platform != null && platform.isNotEmpty;
-    const iconSize = 12.0;
+    final brandColor = hasPlatform
+        ? SourceChip.brandColorOf(platform, fallback: colors.accent)
+        : null;
+    final needsLightDotRim =
+        !isDark && brandColor != null && brandColor.computeLuminance() > 0.65;
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: colors.surfaceVariant,
-        borderRadius: home.pillRadius,
-        border: Border.fromBorderSide(home.cardBorder),
+        color: brandColor != null
+            ? brandColor.withValues(alpha: isDark ? 0.16 : 0.12)
+            : colors.surfaceVariant,
+        borderRadius: tokens.shape.rPill,
+        border: Border.all(
+          color: brandColor != null
+              ? brandColor.withValues(alpha: isDark ? 0.30 : 0.24)
+              : colors.hairlineStrong,
+          width: 0.75,
+        ),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+        padding: EdgeInsets.fromLTRB(hasPlatform ? 7 : 6.5, 2.5, 8, 2.5),
         child: Row(
           mainAxisSize: MainAxisSize.min,
-          spacing: 3,
+          spacing: hasPlatform ? 4.5 : 3.5,
           children: [
             ExcludeSemantics(
-              child: hasPlatform
-                  ? SourceLogo(code: platform, size: iconSize)
+              child: brandColor != null
+                  ? Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: brandColor,
+                        shape: BoxShape.circle,
+                        border: needsLightDotRim
+                            ? Border.all(
+                                color: Colors.black.withValues(alpha: 0.14),
+                                width: 0.5,
+                              )
+                            : null,
+                        boxShadow: [
+                          BoxShadow(
+                            color: brandColor.withValues(
+                              alpha: isDark ? 0.55 : 0.35,
+                            ),
+                            blurRadius: 3,
+                          ),
+                        ],
+                      ),
+                    )
                   : Icon(
                       Icons.queue_music_rounded,
-                      size: iconSize,
+                      size: 11.5,
                       color: colors.textTertiary,
                       applyTextScaling: false,
                     ),
@@ -1023,9 +1055,14 @@ class _PlaylistSourceBadge extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: tokens.typo.label.copyWith(
-                  fontSize: 10,
+                  fontSize: 10.5,
                   height: 1.2,
-                  color: colors.textSecondary,
+                  letterSpacing: 0.15,
+                  color: hasPlatform
+                      ? colors.textPrimary.withValues(
+                          alpha: isDark ? 0.88 : 0.78,
+                        )
+                      : colors.textSecondary,
                   fontWeight: FontWeight.w600,
                 ),
               ),

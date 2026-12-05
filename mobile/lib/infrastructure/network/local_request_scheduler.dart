@@ -3,20 +3,13 @@ import 'dart:async';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/services/platform_request_scheduler.dart';
 
-/// Dart-side request admission for iOS, where all catalog I/O is in one isolate.
+/// Applies platform and host cooldowns to catalog requests on iOS.
 final class LocalRequestScheduler implements PlatformRequestScheduler {
-  LocalRequestScheduler({int maxConcurrent = 6})
-    : _maxConcurrent = maxConcurrent {
-    if (maxConcurrent < 1) throw ArgumentError.value(maxConcurrent);
-  }
-
-  final int _maxConcurrent;
   final _clock = Stopwatch()..start();
   final _cooldowns = <String, Duration>{};
   final _pending = <_PendingRequest>[];
   Timer? _wake;
   int _nextOrder = 0;
-  int _active = 0;
   bool _closed = false;
 
   @override
@@ -40,10 +33,6 @@ final class LocalRequestScheduler implements PlatformRequestScheduler {
     _drain();
     try {
       return await waiting;
-    } catch (_) {
-      final ticket = request.ticket;
-      if (ticket != null) await ticket.release();
-      rethrow;
     } finally {
       if (_pending.remove(request)) _drain();
     }
@@ -81,22 +70,15 @@ final class LocalRequestScheduler implements PlatformRequestScheduler {
             .map((key) => _cooldowns[key] ?? now)
             .reduce((a, b) => a > b ? a : b);
         final wait = until - now;
-        if (wait >= request.lifetime.deadline.remaining) {
-          throw requestFailure('RateLimited');
-        }
         if (wait > Duration.zero) {
+          if (wait >= request.lifetime.deadline.remaining) {
+            throw requestFailure('RateLimited');
+          }
           if (nextWake == null || wait < nextWake) nextWake = wait;
           continue;
         }
-        if (_active == _maxConcurrent) continue;
-        _active++;
         _pending.remove(request);
-        final ticket = _LocalTicket(() {
-          _active--;
-          _drain();
-        });
-        request.ticket = ticket;
-        request.result.complete(ticket);
+        request.result.complete(const _LocalTicket());
       } catch (error, stack) {
         _pending.remove(request);
         request.result.completeError(error, stack);
@@ -133,19 +115,11 @@ final class _PendingRequest {
   final RequestPriority priority;
   final int order;
   final result = Completer<RequestTicket>();
-  _LocalTicket? ticket;
 }
 
 final class _LocalTicket implements RequestTicket {
-  _LocalTicket(this._release);
-
-  final void Function() _release;
-  bool _released = false;
+  const _LocalTicket();
 
   @override
-  Future<void> release() async {
-    if (_released) return;
-    _released = true;
-    _release();
-  }
+  Future<void> release() async {}
 }

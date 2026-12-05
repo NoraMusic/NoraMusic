@@ -158,6 +158,42 @@ void main() {
     },
   );
 
+  testWidgets('a previously viewed category reuses its fallback cover', (
+    tester,
+  ) async {
+    final coverUrl = Uri.https('covers.example.com', '/pop.jpg');
+    var attempts = 0;
+    final repository = _Catalog(
+      recommendations: (request) => attempts++ == 0
+          ? _page(request, [])
+          : _page(request, ['pop'], coverUrl: coverUrl),
+    );
+    final container = _container(repository, [SourceCode.kw, SourceCode.qs]);
+
+    PlaylistCategory category() => PlaylistCategory(
+      id: 'pop',
+      name: '流行',
+      sourceIds: {SourceCode.kw: 'kw/7', SourceCode.qs: '14'},
+    );
+
+    try {
+      final first = container.listen(categoryCoverProvider(category()), (_, _) {});
+      await tester.pump();
+      expect(first.read().value?.url, coverUrl);
+      expect(repository.requests, hasLength(2));
+
+      first.close();
+      await tester.pump(const Duration(seconds: 1));
+
+      final reopened = container.listen(categoryCoverProvider(category()), (_, _) {});
+      expect(reopened.read().value?.url, coverUrl);
+      await tester.pump();
+      expect(repository.requests, hasLength(2));
+    } finally {
+      container.dispose();
+    }
+  });
+
   test(
     'aggregate chart preview fetches only chart providers and keeps their IDs',
     () async {
@@ -196,6 +232,7 @@ CatalogPage<Playlist> _page(
   CatalogListRequest request,
   List<String> ids, {
   String? nextCursor,
+  Uri? coverUrl,
 }) {
   final time = DateTime.utc(2020);
   return CatalogPage(
@@ -205,6 +242,7 @@ CatalogPage<Playlist> _page(
           id: id,
           kind: PlaylistKind.publicRecommendation,
           title: id,
+          coverUrl: coverUrl,
           createdAt: time,
           updatedAt: time,
         ),

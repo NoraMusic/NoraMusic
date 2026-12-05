@@ -1,14 +1,13 @@
-import 'dart:io';
-
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/data/cloud/cloud_repository.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_sheet.dart';
+import 'package:noramusic/features/profile/application/user_avatar_image.dart';
 import 'package:noramusic/features/profile/application/user_avatar_presets.dart';
 import 'package:noramusic/features/profile/application/user_avatar_provider.dart';
+import 'package:noramusic/features/profile/presentation/user_avatar_crop_page.dart';
 import 'package:noramusic/features/profile/presentation/user_avatar_widget.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 
@@ -36,32 +35,28 @@ class _UserAvatarPickerSheetState
 
   Future<void> _pickAndUploadImage() async {
     if (_pickingFile) return;
-    HapticFeedback.lightImpact();
+    final cloud = ref.read(cloudRepositoryProvider);
+    final account = (cloud.generation, cloud.partition);
     setState(() {
       _pickingFile = true;
       _localPickError = null;
     });
     try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.image,
-        withData: true,
-        allowMultiple: false,
-      );
-      if (!mounted || result == null || result.files.isEmpty) return;
-      final file = result.files.first;
-      Uint8List? bytes = file.bytes;
-      if (bytes == null && file.path != null) {
-        bytes = await File(file.path!).readAsBytes();
-      }
-      if (!mounted) return;
-      if (bytes == null || bytes.isEmpty) {
-        setState(() => _localPickError = '未能读取所选图片，请重试');
-        return;
-      }
-      await ref.read(userAvatarProvider.notifier).uploadAvatarBytes(bytes);
+      final original = await pickUserAvatarImage();
+      if (!mounted || original == null) return;
+      if (account != (cloud.generation, cloud.partition)) return;
+      final cropped = await showUserAvatarCropPage(context, original);
+      if (!mounted || cropped == null) return;
+      if (account != (cloud.generation, cloud.partition)) return;
+      setState(() => _pickingFile = false);
+      await ref
+          .read(userAvatarProvider.notifier)
+          .uploadAvatarImages(cropped: cropped, original: original);
+    } on UserAvatarImageException catch (error) {
+      if (mounted) setState(() => _localPickError = error.message);
     } catch (_) {
       if (mounted) {
-        setState(() => _localPickError = '打开相册失败，请检查相册权限后重试');
+        setState(() => _localPickError = '未能读取所选图片，请重试');
       }
     } finally {
       if (mounted) {
@@ -186,10 +181,14 @@ class _UserAvatarPickerSheetState
             Expanded(
               flex: 3,
               child: NoraPrimaryButton(
-                label: _pickingFile ? '正在读取…' : '上传头像',
+                label: _pickingFile
+                    ? '正在选图…'
+                    : avatar.busy
+                    ? '正在同步…'
+                    : '上传头像',
                 icon: Icons.photo_library_outlined,
                 fullWidth: true,
-                loading: _pickingFile,
+                loading: busy,
                 onPressed: busy ? null : _pickAndUploadImage,
               ),
             ),
@@ -233,9 +232,7 @@ class _UserAvatarPickerSheetState
             decoration: BoxDecoration(
               color: colors.danger.withValues(alpha: 0.10),
               borderRadius: innerRadius,
-              border: Border.all(
-                color: colors.danger.withValues(alpha: 0.28),
-              ),
+              border: Border.all(color: colors.danger.withValues(alpha: 0.28)),
             ),
             child: Row(
               spacing: space.sm,

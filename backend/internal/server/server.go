@@ -126,6 +126,8 @@ func (s *Server) Handler() http.Handler {
 			r.Put("/account/nickname", wrap(s.putAccountNickname))
 			r.Get("/account/avatar", wrap(s.getAccountAvatar))
 			r.Put("/account/avatar", wrap(s.putAccountAvatar))
+			r.Put(avatarImagesPath, wrap(s.putAccountAvatarImages))
+			r.Get(avatarOriginalPath, wrap(s.getAccountAvatarOriginal))
 			r.Get("/playlists", wrap(s.listPlaylists))
 			r.Post("/playlists", wrap(s.createPlaylist))
 			r.Put("/playlists/{id}", wrap(s.updatePlaylist))
@@ -221,6 +223,8 @@ func requestDeadline(next http.Handler) http.Handler {
 			duration = 30 * time.Minute
 		} else if strings.Contains(r.URL.Path, "/themes/") || strings.Contains(r.URL.Path, "/backup") {
 			duration = 120 * time.Second
+		} else if r.URL.Path == "/api/v1"+avatarImagesPath || r.URL.Path == "/api/v1"+avatarOriginalPath {
+			duration = 2 * time.Minute
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), duration)
 		defer cancel()

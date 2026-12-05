@@ -15,7 +15,7 @@ const (
 	maxNicknameLength       = 24
 )
 
-const accountProfileColumns = `nickname,nickname_updated_at,avatar_kind,avatar_preset,avatar_hash,avatar_mime,avatar_updated_at`
+const accountProfileColumns = `nickname,nickname_updated_at,` + userAvatarColumns
 
 type accountProfile struct {
 	Nickname          string
@@ -24,8 +24,7 @@ type accountProfile struct {
 }
 
 func (profile *accountProfile) scanTargets() []any {
-	avatar := &profile.Avatar
-	return []any{&profile.Nickname, &profile.NicknameUpdatedAt, &avatar.Kind, &avatar.PresetID, &avatar.Hash, &avatar.Mime, &avatar.UpdatedAt}
+	return append([]any{&profile.Nickname, &profile.NicknameUpdatedAt}, profile.Avatar.scanTargets()...)
 }
 
 func (s *Server) loadAccountProfile(ctx context.Context, userID string) (accountProfile, error) {

@@ -18,7 +18,7 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
 
   static DateTime _utcNow() => DateTime.now().toUtc();
 
-  /// 静态条目靠身份指纹与显式失效更新，动态榜单和搜索定期重新验证。
+  /// 封面等长期缓存靠身份指纹与显式失效更新。
   static final retainedUntil = DateTime.utc(9999);
   final PlatformCacheStore store;
   final DateTime Function() _clock;
@@ -113,6 +113,15 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
         'charts' ||
         'chartPeriods' ||
         'chartTracks' ||
+        'recommendedPlaylists' ||
+        'qishuiRecommendations' ||
+        'playlistCategories' ||
+        'playlistCategoryInfo' ||
+        'playlist' ||
+        'playlistDetail' ||
+        'playlistInfo' ||
+        'playlistTracks' ||
+        'trackDetails' ||
         'comments' => lastValidatedAt.add(const Duration(minutes: 15)),
         _ => retainedUntil,
       };

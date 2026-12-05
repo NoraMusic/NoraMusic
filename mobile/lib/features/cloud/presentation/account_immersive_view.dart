@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:liquid_glass_easy/liquid_glass_easy.dart';
 import 'package:noramusic/data/cloud/sync_service.dart';
 import 'package:noramusic/designsystem/glass/nora_floating_chrome.dart';
+import 'package:noramusic/features/profile/application/user_avatar_image.dart';
 import 'package:noramusic/features/profile/application/user_avatar_provider.dart';
 import 'package:noramusic/features/profile/presentation/user_avatar_widget.dart';
 import 'package:noramusic/routing/route_pages.dart';
@@ -286,12 +287,7 @@ class AccountImmersiveView extends ConsumerWidget {
                       ),
                     ),
                     child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        16,
-                        statusTop + 6,
-                        16,
-                        14,
-                      ),
+                      padding: EdgeInsets.fromLTRB(16, statusTop + 6, 16, 14),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -351,20 +347,24 @@ class _ImmersiveAccountHero extends ConsumerWidget {
     final colors = tokens.colors;
     final isDark = tokens.brightness == Brightness.dark;
     final avatar = ref.watch(userAvatarProvider);
+    final photo = avatar.originalBytes ?? avatar.customBytes;
     final canvas = colors.canvas;
 
     final Widget photoLayer;
-    if (avatar.isCustom && avatar.customBytes != null) {
-      photoLayer = Image.memory(
-        avatar.customBytes!,
+    if (photo != null) {
+      photoLayer = Image(
+        image: ResizeImage(
+          MemoryImage(photo),
+          width: maxUserAvatarPreviewDimension,
+          height: maxUserAvatarPreviewDimension,
+          policy: ResizeImagePolicy.fit,
+        ),
         fit: BoxFit.cover,
         alignment: const Alignment(0, -0.55),
         gaplessPlayback: true,
         filterQuality: FilterQuality.medium,
-        errorBuilder: (_, _, _) => _PresetHeroBackdrop(
-          preset: avatar.resolvedPreset,
-          height: height,
-        ),
+        errorBuilder: (_, _, _) =>
+            _PresetHeroBackdrop(preset: avatar.resolvedPreset, height: height),
       );
     } else {
       photoLayer = _PresetHeroBackdrop(
@@ -552,10 +552,7 @@ class _ImmersiveAccountHero extends ConsumerWidget {
 }
 
 class _PresetHeroBackdrop extends StatelessWidget {
-  const _PresetHeroBackdrop({
-    required this.preset,
-    required this.height,
-  });
+  const _PresetHeroBackdrop({required this.preset, required this.height});
 
   final dynamic preset;
   final double height;
@@ -565,10 +562,7 @@ class _PresetHeroBackdrop extends StatelessWidget {
     return SizedBox(
       height: height,
       width: double.infinity,
-      child: UserAvatarPresetGraphic(
-        preset: preset,
-        size: height,
-      ),
+      child: UserAvatarPresetGraphic(preset: preset, size: height),
     );
   }
 }
@@ -685,10 +679,7 @@ class _ImmersiveEmailCopyButton extends StatelessWidget {
                     email,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: colors.textSecondary,
-                    ),
+                    style: TextStyle(fontSize: 13, color: colors.textSecondary),
                   ),
                 ),
                 const SizedBox(width: 6),
@@ -733,10 +724,7 @@ class _LightweightGroupCard extends StatelessWidget {
         borderRadius: radius,
         child: Material(
           type: MaterialType.transparency,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: children,
-          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: children),
         ),
       ),
     );
@@ -884,10 +872,7 @@ class _ServerInlineStatus extends StatelessWidget {
     if (configured) {
       return Text(
         '已配置',
-        style: TextStyle(
-          fontSize: 12.5,
-          color: tokens.colors.textSecondary,
-        ),
+        style: TextStyle(fontSize: 12.5, color: tokens.colors.textSecondary),
       );
     }
     return Text(

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -50,14 +51,18 @@ class CloudRepository extends ChangeNotifier {
   Future<void> _nicknameWork = Future.value();
   _NicknameEdit? _pendingNickname;
   bool _syncing = false;
+
   /// 服务器实例的稳定 ID（由 base URL 派生），未配置时为 null。
   String? get serverId => base == null ? null : stableId(base.toString());
+
   /// 数据分区键：服务器 ID + 账号 ID，切换任一者即隔离全部云数据。
   String? get partition => account == null || serverId == null
       ? null
       : '$serverId:${account!['id']}';
+
   /// 是否已登录（会话与账号齐备）。
   bool get loggedIn => session != null && account != null;
+
   /// 当前配置代数；重新配置/登出会递增以作废在途操作。
   int get generation => _generation;
 
@@ -183,6 +188,7 @@ class CloudRepository extends ChangeNotifier {
     String? expectedPartition,
     int maxBytes = 2 * 1024 * 1024,
     Duration? receiveTimeout,
+    Duration? sendTimeout,
     bool followRedirects = false,
   }) async {
     await call.wait(ready);
@@ -221,13 +227,15 @@ class CloudRepository extends ChangeNotifier {
         if (generation != _generation) throw const ServiceFailure('CANCELLED');
         final usedAccess = authenticated ? session!['accessToken'] : null;
         final response = await http.requestUri<dynamic>(
-          rawTarget ?? endpoint(uri!, ['api', apiVersion, ...path], query: query),
+          rawTarget ??
+              endpoint(uri!, ['api', apiVersion, ...path], query: query),
           data: body is FormData ? body.clone() : body,
           cancelToken: call.token,
           options: Options(
             method: method,
             responseType: ResponseType.stream,
             receiveTimeout: receiveTimeout,
+            sendTimeout: sendTimeout,
             followRedirects: followRedirects,
             headers: {
               if (rawTarget == null) 'X-Nora-Object-Storage': 'v1',
@@ -251,9 +259,11 @@ class CloudRepository extends ChangeNotifier {
         }
         final bytes = <int>[];
         var receivedBytes = 0;
-        final totalBytes = int.tryParse(
+        final totalBytes =
+            int.tryParse(
               response.headers.value(Headers.contentLengthHeader) ?? '',
-            ) ?? -1;
+            ) ??
+            -1;
         if (response.statusCode! < 300) onReceiveProgress?.call(0, totalBytes);
         await for (final chunk in (response.data as ResponseBody).stream) {
           call.check();
@@ -753,31 +763,34 @@ class CloudRepository extends ChangeNotifier {
   /// 提交 v2 同步批次（SyncNotifier 的 outbox/事件上传通道）。
   Future<Map<String, dynamic>> syncBatch(
     ServiceCall call,
-    Map<String, dynamic> body,
-    {String? expectedPartition}
-  ) async => object(await request(
-        'POST',
-        ['sync', 'batch'],
-        call,
-        apiVersion: 'v2',
-        expectedPartition: expectedPartition,
-        body: body,
-        maxBytes: 16 * 1024 * 1024,
-      ));
+    Map<String, dynamic> body, {
+    String? expectedPartition,
+  }) async => object(
+    await request(
+      'POST',
+      ['sync', 'batch'],
+      call,
+      apiVersion: 'v2',
+      expectedPartition: expectedPartition,
+      body: body,
+      maxBytes: 16 * 1024 * 1024,
+    ),
+  );
 
   /// 拉取 v2 全量快照（含习惯等扩展实体）。
   Future<Map<String, dynamic>> syncSnapshotV2(
     ServiceCall call, {
     String? expectedPartition,
-  }) async =>
-      object(await request(
-        'GET',
-        ['sync', 'snapshot'],
-        call,
-        apiVersion: 'v2',
-        expectedPartition: expectedPartition,
-        maxBytes: 16 * 1024 * 1024,
-      ));
+  }) async => object(
+    await request(
+      'GET',
+      ['sync', 'snapshot'],
+      call,
+      apiVersion: 'v2',
+      expectedPartition: expectedPartition,
+      maxBytes: 16 * 1024 * 1024,
+    ),
+  );
 
   /// 请求服务端删除全部云端播放习惯数据。
   Future<void> clearRemoteHabits(ServiceCall call) async {
@@ -1060,28 +1073,33 @@ class CloudRepository extends ChangeNotifier {
     return data['avatar'] is Map ? object(data['avatar']) : data;
   }
 
-  /// 上传自定义头像图片到云端（multipart/form-data）。
+  /// 将裁剪图和原图作为一次头像更新。离线队列中的旧版头像仍可单独上传。
   Future<Map<String, dynamic>> uploadCustomAvatar(
     Uint8List bytes,
-    String filename,
     ServiceCall call, {
+    Uint8List? originalBytes,
     int updatedAt = 0,
   }) async {
     await call.wait(ready);
     final p = requirePartition();
     final generation = _generation;
     final form = FormData.fromMap({
-      'file': MultipartFile.fromBytes(bytes, filename: filename),
+      'file': MultipartFile.fromBytes(bytes, filename: 'avatar.png'),
+      if (originalBytes != null)
+        'original': MultipartFile.fromBytes(
+          originalBytes,
+          filename: 'original',
+        ),
     });
     final data = object(
       await request(
         'PUT',
-        ['account', 'avatar'],
+        ['account', 'avatar', if (originalBytes != null) 'images'],
         call,
         expectedPartition: p,
         headers: _avatarUpdateHeaders(updatedAt),
         body: form,
-        maxBytes: 2 * 1024 * 1024,
+        sendTimeout: originalBytes == null ? null : const Duration(minutes: 2),
       ),
     );
     if (data['account'] is Map) {
@@ -1093,21 +1111,25 @@ class CloudRepository extends ChangeNotifier {
   static Map<String, String>? _avatarUpdateHeaders(int updatedAt) =>
       updatedAt > 0 ? {'X-Nora-Avatar-Updated-At': '$updatedAt'} : null;
 
-  /// 下载当前登录账号在云端保存的自定义头像图片字节。
-  Future<Uint8List> downloadCustomAvatar(ServiceCall call) async {
+  /// 下载当前登录账号在云端保存的裁剪图或原图。
+  Future<Uint8List> downloadCustomAvatar(
+    ServiceCall call, {
+    bool original = false,
+  }) async {
     await call.wait(ready);
     final p = requirePartition();
-    final bytes = await request(
+    final bytes = BytesBuilder(copy: false);
+    await request(
       'GET',
-      ['account', 'avatar'],
+      ['account', 'avatar', if (original) 'original'],
       call,
       expectedPartition: p,
       responseType: ResponseType.bytes,
-      maxBytes: 5 * 1024 * 1024,
+      onChunk: bytes.add,
+      maxBytes: (original ? 16 : 4) * 1024 * 1024,
     );
-    if (bytes is Uint8List) return bytes;
-    if (bytes is List<int>) return Uint8List.fromList(bytes);
-    throw const ServiceFailure('INVALID_RESPONSE');
+    if (bytes.isEmpty) throw const ServiceFailure('INVALID_RESPONSE');
+    return bytes.takeBytes();
   }
 
   /// 释放资源：作废旧在途请求、强制关闭 HTTP 客户端并关闭云存储。
