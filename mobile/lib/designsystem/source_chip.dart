@@ -32,7 +32,7 @@ class SourceLogo extends StatelessWidget {
             : null,
         color: isAll
             ? null
-            : (SourceChip._brandColors[code] ?? tokens.colors.accent),
+            : SourceChip.brandColorOf(code, fallback: tokens.colors.accent),
       ),
       alignment: Alignment.center,
       child: Text(
@@ -135,7 +135,12 @@ class SourceChip extends StatelessWidget {
     'tx': Color(0xFF31C27C),
     'wy': Color(0xFFEC4141),
     'mg': Color(0xFFE60026),
+    'qs': Color(0xFF00D1B2),
   };
+
+  /// 获取平台品牌色，未知平台回落到 [fallback]。
+  static Color brandColorOf(String code, {required Color fallback}) =>
+      _brandColors[code] ?? fallback;
 
   /// 平台代码转中文显示名，未知代码原样返回。
   static String nameOf(String code) {
@@ -182,6 +187,99 @@ class SourceChip extends StatelessWidget {
               Icons.keyboard_arrow_down,
               size: 9,
               color: tokens.colors.textSecondary,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 封面/海报卡片上的平台来源角标：深色半透明磨砂胶囊 + 品牌色光点 + 高对比度名称。
+class SourceOverlayBadge extends StatelessWidget {
+  /// 创建封面叠加态平台角标。
+  const SourceOverlayBadge({
+    super.key,
+    required this.code,
+    this.subtle = false,
+  });
+
+  /// 平台代码（如 kw/kg/tx/wy/mg/qs）。
+  final String code;
+
+  /// 为已有深色渐变底的海报卡片（如排行榜）启用更轻透的底色。
+  final bool subtle;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraThemeTokens.of(context);
+    final brandColor = SourceChip.brandColorOf(
+      code,
+      fallback: tokens.colors.accent,
+    );
+    final label = SourceChip.nameOf(code);
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: subtle
+            ? Colors.black.withValues(alpha: 0.28)
+            : const Color(0xA812141A),
+        borderRadius: tokens.shape.rPill,
+        border: Border.all(
+          color: Colors.white.withValues(alpha: subtle ? 0.22 : 0.24),
+          width: 0.75,
+        ),
+        boxShadow: subtle
+            ? null
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.22),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+      ),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          tokens.space.xs + 3,
+          tokens.space.xxs + 1,
+          tokens.space.sm,
+          tokens.space.xxs + 1,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(
+                color: brandColor,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: brandColor.withValues(alpha: 0.65),
+                    blurRadius: 4,
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(width: tokens.space.xs + 1),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textScaler: MediaQuery.textScalerOf(
+                  context,
+                ).clamp(maxScaleFactor: 1.35),
+                style: tokens.typo.label.copyWith(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.2,
+                  height: 1.2,
+                  color: tokens.colors.textOnAccent.withValues(alpha: 0.96),
+                ),
+              ),
             ),
           ],
         ),

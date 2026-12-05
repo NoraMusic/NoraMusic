@@ -777,6 +777,25 @@ class _DiscoverPlaylistCoverTileState
                           ),
                         ),
                       ),
+                      // 底部轻柔渐变托底，保证亮色封面上来源角标与播放按钮清晰可读
+                      IgnorePointer(
+                        child: ExcludeSemantics(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              borderRadius: coverRadius,
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Colors.transparent,
+                                  Colors.black.withValues(alpha: 0.24),
+                                ],
+                                stops: const [0.66, 1.0],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                       // 仅在接口返回真实播放量时展示右上角半透明角标，无数据时保持封面干净
                       if (badgeText != null)
                         PositionedDirectional(
@@ -825,30 +844,15 @@ class _DiscoverPlaylistCoverTileState
                       if (sourceName != null)
                         PositionedDirectional(
                           start: tokens.space.sm,
-                          bottom: tokens.space.sm,
+                          bottom: 11,
                           child: IgnorePointer(
                             child: ExcludeSemantics(
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: tokens.colors.scrim.withValues(
-                                    alpha: 0.7,
-                                  ),
-                                  borderRadius: home.pillRadius,
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth: math.max(0.0, coverSize - 52),
                                 ),
-                                child: Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: tokens.space.xs,
-                                    vertical: tokens.space.xxs,
-                                  ),
-                                  child: Text(
-                                    sourceName,
-                                    maxLines: 1,
-                                    textScaler: MediaQuery.textScalerOf(context)
-                                        .clamp(maxScaleFactor: 1.4),
-                                    style: tokens.typo.caption.copyWith(
-                                      color: tokens.colors.textOnAccent,
-                                    ),
-                                  ),
+                                child: SourceOverlayBadge(
+                                  code: sourceCode.value,
                                 ),
                               ),
                             ),
@@ -1231,31 +1235,40 @@ class _DiscoverChartPosterCardState
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.20),
-                          borderRadius: home.pillRadius,
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2.5,
+                      if (showSource)
+                        ExcludeSemantics(
+                          child: SourceOverlayBadge(
+                            code: sourceCode.value,
+                            subtle: true,
                           ),
-                          child: Text(
-                            tagLabel,
-                            maxLines: 1,
-                            textScaler: MediaQuery.textScalerOf(context)
-                                .clamp(maxScaleFactor: 1.2),
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 0.3,
-                              color: ink,
-                              height: 1.2,
+                        )
+                      else
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.20),
+                            borderRadius: home.pillRadius,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2.5,
+                            ),
+                            child: Text(
+                              tagLabel,
+                              maxLines: 1,
+                              textScaler: MediaQuery.textScalerOf(
+                                context,
+                              ).clamp(maxScaleFactor: 1.2),
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.3,
+                                color: ink,
+                                height: 1.2,
+                              ),
                             ),
                           ),
                         ),
-                      ),
                       // 中部：前 2 首热歌预览
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 2),
