@@ -2,13 +2,15 @@ package server
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
-	"github.com/go-chi/chi/v5"
 	"net/http"
 	"net/mail"
 	"runtime"
 	"strconv"
 	"strings"
+
+	"github.com/go-chi/chi/v5"
 )
 
 // adminRows 是管理端通用分页查询辅助：支持 cursor 游标翻页与关键字全量搜索，统一以 items/limit/nextCursor 结构响应。
@@ -128,12 +130,41 @@ func (s *Server) adminDashboard(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// adminListUsers 分页列出用户及其管理员角色与活跃会话数（需 owner 或 admin）。
+// adminListUsers 分页列出用户资料、最近客户端活跃时间及活跃会话数。
 func (s *Server) adminListUsers(w http.ResponseWriter, r *http.Request) error {
 	if e := requireAdmin(r, "owner", "admin"); e != nil {
 		return e
 	}
-	return s.adminRows(w, r, `SELECT u.id,u.email,u.status,u.created_at,u.last_login_at,g.role AS admin_role,(SELECT count(*) FROM sessions s WHERE s.user_id=u.id AND s.status='active' AND s.refresh_expires_at>?) AS sessions FROM users u LEFT JOIN admin_grants g ON g.user_id=u.id ORDER BY u.created_at DESC LIMIT 200`, now())
+	return s.adminRows(w, r, `
+		SELECT u.id,u.email,u.nickname,u.avatar_kind,u.avatar_preset,u.status,u.created_at,u.last_login_at,g.role AS admin_role,
+			(SELECT count(*) FROM sessions s WHERE s.user_id=u.id AND s.status='active' AND s.refresh_expires_at>?) AS sessions,
+			NULLIF(MAX(
+				COALESCE(u.last_login_at,0),
+				COALESCE((SELECT MAX(sd.last_seen_at) FROM sync_devices sd WHERE sd.user_id=u.id),0),
+				COALESCE((SELECT MAX(COALESCE(s.last_seen_at,s.created_at)) FROM sessions s WHERE s.user_id=u.id),0)
+			),0) AS last_active_at
+		FROM users u
+		LEFT JOIN admin_grants g ON g.user_id=u.id
+		ORDER BY u.created_at DESC LIMIT 200`, now())
+}
+
+// adminUserAvatar 返回用户当前的自定义头像显示图。
+func (s *Server) adminUserAvatar(w http.ResponseWriter, r *http.Request) error {
+	if err := requireAdmin(r, "owner", "admin"); err != nil {
+		return err
+	}
+	var image avatarImage
+	err := s.DB.QueryRowContext(r.Context(),
+		`SELECT avatar_hash,avatar_mime FROM users WHERE id=? AND avatar_kind='custom'`,
+		chi.URLParam(r, "id"),
+	).Scan(&image.Hash, &image.Mime)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fail(http.StatusNotFound, "AVATAR_NOT_FOUND")
+	}
+	if err != nil {
+		return err
+	}
+	return s.serveAvatarImage(w, r, image, "private, no-cache")
 }
 
 // adminCreateUser 创建普通用户或附带管理授权的用户（仅 owner，需当前密码二次校验）：校验邮箱与密码强度、

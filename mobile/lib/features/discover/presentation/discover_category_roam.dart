@@ -8,6 +8,7 @@ import 'package:noramusic/designsystem/glass/nora_floating_chrome.dart';
 import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/playlist_category.dart';
+import 'package:noramusic/domain/services/catalog_cover_parser.dart';
 import 'package:noramusic/features/catalog/application/catalog_playlist_categories.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
 import 'package:noramusic/features/discover/presentation/discover_feed_sections.dart';
@@ -299,15 +300,19 @@ class _DuotoneCategoryCard extends ConsumerWidget {
     final darkerShade = Color.lerp(baseColor, Colors.black, 0.16)!;
     final radius = BorderRadius.circular(16);
 
-    final cover = ref.watch(categoryCoverProvider(category)).value;
+    final cover = ref
+        .watch(categoryCoverProvider(CategoryCoverQuery(category)))
+        .value;
     final coverImage = cover == null
         ? null
-        : catalogCover(
-            ref,
-            cover.url,
-            cover.source,
-            preferHighResolution: true,
-          );
+        : catalogCover(ref, cover.url, cover.source);
+    // 两种封面分别查缓存，高清图加载期间可以先显示普通图。
+    final highResolutionUrl = cover == null
+        ? null
+        : CatalogCoverParser.highResolutionUri(cover.url);
+    final highResolutionImage = cover != null && highResolutionUrl != null
+        ? catalogCover(ref, highResolutionUrl, cover.source)
+        : null;
     final duotoneTint = Color.lerp(baseColor, Colors.white, 0.30)!;
 
     final card = Semantics(
@@ -341,7 +346,7 @@ class _DuotoneCategoryCard extends ConsumerWidget {
                   ),
                 ),
               ),
-              // 2. 清晰双色调融合层：高清封面去色提对比度 + 提亮莫兰迪色调制（modulate），兼顾主体清晰度与低饱和统一感
+              // 2. 双色调融合层：封面去色提对比度，再叠加莫兰迪色。
               if (coverImage != null)
                 ExcludeSemantics(
                   child: Opacity(
@@ -354,7 +359,10 @@ class _DuotoneCategoryCard extends ConsumerWidget {
                       child: ColorFiltered(
                         colorFilter: _crispGrayscaleFilter,
                         child: FallbackImage(
-                          image: coverImage,
+                          image: highResolutionImage ?? coverImage,
+                          fallbackImage: highResolutionImage == null
+                              ? null
+                              : coverImage,
                           fit: BoxFit.cover,
                           alignment: const Alignment(0, -0.3),
                           placeholder: _FallbackGlyph(

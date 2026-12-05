@@ -62,6 +62,13 @@ class _NoraMusicAppState extends State<NoraMusicApp> {
   @override
   void initState() {
     super.initState();
+    // 提高内存图片缓存上限（默认 100MB 在高分屏双 Tab 封面场景下容易被 LRU 淘汰），
+    // 减少「发现 ↔ 我的」切换时触发不必要的磁盘重解码。
+    final imageCache = PaintingBinding.instance.imageCache;
+    const minCacheBytes = 200 << 20;
+    if (imageCache.maximumSizeBytes < minCacheBytes) {
+      imageCache.maximumSizeBytes = minCacheBytes;
+    }
     _start();
   }
 

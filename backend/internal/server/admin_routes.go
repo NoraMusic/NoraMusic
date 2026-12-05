@@ -54,6 +54,7 @@ func (s *Server) RegisterAdminRoutes(r chi.Router) {
 			r.Delete("/fonts/{id}", wrap(s.adminDeleteFont))
 			r.Get("/users", wrap(s.adminListUsers))
 			r.Post("/users", wrap(s.adminCreateUser))
+			r.Get("/users/{id}/avatar", wrap(s.adminUserAvatar))
 			r.Post("/users/{id}/status", wrap(s.adminUserStatus))
 			r.Post("/users/{id}/revoke-sessions", wrap(s.adminRevokeSessions))
 			r.Get("/rooms", wrap(s.adminListRooms))

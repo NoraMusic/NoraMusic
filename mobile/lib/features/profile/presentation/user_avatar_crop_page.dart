@@ -31,6 +31,12 @@ class _UserAvatarCropPageState extends State<_UserAvatarCropPage> {
   static const _maxZoom = 6.0;
   static const _maxPreviewWidth = 480.0;
   static const _maxControlsWidth = 320.0;
+  static final _directions = {
+    LogicalKeyboardKey.arrowLeft: ('左', const Offset(-1, 0)),
+    LogicalKeyboardKey.arrowRight: ('右', const Offset(1, 0)),
+    LogicalKeyboardKey.arrowUp: ('上', const Offset(0, -1)),
+    LogicalKeyboardKey.arrowDown: ('下', const Offset(0, 1)),
+  };
   ui.Image? _image;
   Offset _center = Offset.zero;
   double _zoom = 1;
@@ -151,24 +157,18 @@ class _UserAvatarCropPageState extends State<_UserAvatarCropPage> {
           width: side,
           height: side,
         );
-        final directions = {
-          LogicalKeyboardKey.arrowLeft: ('左', Offset(-1, 0)),
-          LogicalKeyboardKey.arrowRight: ('右', Offset(1, 0)),
-          LogicalKeyboardKey.arrowUp: ('上', Offset(0, -1)),
-          LogicalKeyboardKey.arrowDown: ('下', Offset(0, 1)),
-        };
         return Semantics(
           label: '圆形头像预览',
           customSemanticsActions: {
             if (!_saving)
-              for (final (direction, offset) in directions.values)
+              for (final (direction, offset) in _directions.values)
                 CustomSemanticsAction(label: '向$direction移动图片'): () =>
                     _moveImage(image, offset),
           },
           child: CallbackShortcuts(
             bindings: {
               for (final MapEntry(key: key, value: (_, offset))
-                  in directions.entries)
+                  in _directions.entries)
                 SingleActivator(key): () => _moveImage(image, offset),
             },
             child: Focus(
@@ -194,7 +194,7 @@ class _UserAvatarCropPageState extends State<_UserAvatarCropPage> {
                   child: ClipRRect(
                     borderRadius: tokens.shape.rLg,
                     child: CustomPaint(
-                      painter: _AvatarCropPainter(
+                      foregroundPainter: _AvatarCropPainter(
                         image: image,
                         crop: crop,
                         frame: frame,
@@ -221,7 +221,7 @@ class _UserAvatarCropPageState extends State<_UserAvatarCropPage> {
       spacing: tokens.space.sm,
       children: [
         Text(
-          '拖动或缩放图片，调整圆形头像的范围。',
+          '拖动或缩放图片来调整头像。确认后，原图会用作资料页头图。',
           style: tokens.typo.body.copyWith(color: tokens.colors.textSecondary),
         ),
         Row(

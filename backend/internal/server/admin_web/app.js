@@ -109,7 +109,7 @@ const statusMeta = {
 const searchLabels = {
   themes: '主题名称、包标识、作者或描述',
   fonts: '字体名称、字体族或格式',
-  users: '邮箱、状态或管理权限',
+  users: '昵称、邮箱、状态或管理权限',
   rooms: '房间名称、房主或状态',
   data: '备份标识、所有者或状态',
   updates: '版本、架构或状态',
@@ -519,6 +519,28 @@ function renderStatusPill(value) {
   return `<span class="pill">${esc(value)}</span>`;
 }
 
+function renderUserIdentity(user) {
+  const nickname = user.nickname?.trim();
+  const name = nickname || user.email;
+  const initial = Array.from(name || '?')[0];
+  let avatarSrc = '';
+  if (user.avatar_kind === 'custom') {
+    avatarSrc = `v1/users/${encodeURIComponent(user.id)}/avatar`;
+  } else if (user.avatar_kind === 'preset' && /^[a-z0-9_-]{1,64}$/.test(user.avatar_preset)) {
+    avatarSrc = `avatar-presets/${user.avatar_preset}.png`;
+  }
+  return `<div class="user-profile">
+    <span class="user-avatar" aria-hidden="true">
+      ${esc(initial)}
+      ${avatarSrc ? `<img src="${esc(avatarSrc)}" alt="" width="40" height="40" loading="lazy" decoding="async">` : ''}
+    </span>
+    <div class="user-profile-text">
+      <span class="cell-strong" dir="auto">${esc(name)}</span>
+      ${nickname ? `<span class="user-email" dir="ltr">${esc(user.email)}</span>` : ''}
+    </div>
+  </div>`;
+}
+
 function tableCell(key, value, row) {
   if (key === 'oss_status') {
     const state = ossStatusLabels[value] ? value : 'none';
@@ -539,11 +561,20 @@ function tableCell(key, value, row) {
   if (key === 'size_bytes') {
     return `<span class="cell-mono" title="${esc(value)} 字节">${formatBytes(value)}</span>`;
   }
-  if (key === 'name' || key === 'email') {
+  if (key === 'email') {
+    return renderUserIdentity(row);
+  }
+  if (key === 'name') {
     return `<span class="cell-strong">${esc(value)}</span>`;
   }
   if (['package_id', 'published_version', 'latest_version', 'version', 'abi', 'format', 'id', 'action'].includes(key)) {
     return value ? `<span class="chip-mono">${esc(value)}</span>` : '<span class="cell-time">—</span>';
+  }
+  if (key === 'last_active_at') {
+    const date = new Date(value || 0);
+    return date.getTime() > 0
+      ? `<time class="cell-time" datetime="${date.toISOString()}">${formatTime(value)}</time>`
+      : '<span class="cell-time">暂无记录</span>';
   }
   if (key.endsWith('_at')) {
     return `<span class="cell-time">${formatTime(value)}</span>`;
@@ -552,7 +583,8 @@ function tableCell(key, value, row) {
 }
 
 function renderTable(items, columns, action, paginationData = null) {
-  if (!items.length) {
+  const users = page === 'users';
+  if (!items.length && !(users && listSearch.users?.trim())) {
     return emptyState('这里还没有数据', '当前实例产生的数据会自动显示在这里。');
   }
   const paginationHtml = paginationData
@@ -565,26 +597,31 @@ function renderTable(items, columns, action, paginationData = null) {
       </div>`
     : '';
 
-  return `<div class="table-card">
+  return `<div class="table-card${users ? ' users-table' : ''}">
     ${listSearchBox()}
     <div class="table-scroll" data-search-table>
-      <table>
-        <thead>
-          <tr>
-            ${columns.map(([, n]) => `<th>${esc(n)}</th>`).join('')}
-            ${action ? '<th>操作</th>' : ''}
+      <table role="table">
+        <thead role="rowgroup">
+          <tr role="row">
+            ${columns.map(([, n]) => `<th scope="col">${esc(n)}</th>`).join('')}
+            ${action ? '<th scope="col">操作</th>' : ''}
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           ${items
             .map((x) => {
               const searchText = columns
                 .map(([k]) => (k === 'oss_status' ? ossStatusLabels[x[k]] || '未同步' : x[k]))
+                .concat(users ? x.nickname : [])
                 .join(' ');
               const act = action ? action(x) : '';
-              return `<tr data-search-text="${esc(searchText)}">
-                ${columns.map(([k]) => `<td>${tableCell(k, x[k], x)}</td>`).join('')}
-                ${action ? `<td class="cell-actions"><div class="row-actions">${act}</div></td>` : ''}
+              return `<tr role="row" data-search-text="${esc(searchText)}">
+                ${columns.map(([k, label]) => {
+                  const fieldLabel = users && k !== 'email'
+                    ? `<span class="user-field-label" aria-hidden="true">${esc(label)}</span>` : '';
+                  return `<td role="cell">${fieldLabel}${tableCell(k, x[k], x)}</td>`;
+                }).join('')}
+                ${action ? `<td role="cell" class="cell-actions"><div class="row-actions">${act}</div></td>` : ''}
               </tr>`;
             })
             .join('')}
@@ -1131,7 +1168,8 @@ async function load(key) {
         renderTable(
           data.items,
           [
-            ['email', '用户邮箱'],
+            ['email', '用户'],
+            ['last_active_at', '最近活跃'],
             ['status', '状态'],
             ['admin_role', '管理权限'],
             ['sessions', '活跃会话'],
@@ -1291,6 +1329,10 @@ $('content').addEventListener('keydown', (e) => {
     load(goEl.dataset.go);
   }
 });
+
+$('content').addEventListener('error', (e) => {
+  if (e.target.matches('.user-avatar img')) e.target.hidden = true;
+}, true);
 
 $('content').addEventListener('input', (e) => {
   if (e.target.id !== 'list-search') return;

@@ -8,12 +8,15 @@ import 'package:noramusic/domain/models/playlist_category.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/repositories/music_catalog_repository.dart';
+import 'package:noramusic/domain/repositories/platform_cache_repository.dart';
 import 'package:noramusic/domain/services/music_platform_registry.dart';
 import 'package:noramusic/domain/services/platform_request_scheduler.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 import 'package:noramusic/features/catalog/application/catalog_playlist_categories.dart';
 import 'package:noramusic/features/discover/presentation/discover_notifier.dart';
 import 'package:noramusic/features/discover/presentation/discover_subpages.dart';
+import 'package:noramusic/features/settings/application/cache_storage.dart';
+import 'package:noramusic/infrastructure/network/catalog_network_providers.dart';
 import 'package:noramusic/theme/builtin/nora_dark_theme.dart';
 
 final _kugou = SourceCode('kg');
@@ -170,14 +173,16 @@ void main() {
     );
     final container = _container(repository, [SourceCode.kw, SourceCode.qs]);
 
-    PlaylistCategory category() => PlaylistCategory(
-      id: 'pop',
-      name: '流行',
-      sourceIds: {SourceCode.kw: 'kw/7', SourceCode.qs: '14'},
+    CategoryCoverQuery query() => CategoryCoverQuery(
+      PlaylistCategory(
+        id: 'pop',
+        name: '流行',
+        sourceIds: {SourceCode.kw: 'kw/7', SourceCode.qs: '14'},
+      ),
     );
 
     try {
-      final first = container.listen(categoryCoverProvider(category()), (_, _) {});
+      final first = container.listen(categoryCoverProvider(query()), (_, _) {});
       await tester.pump();
       expect(first.read().value?.url, coverUrl);
       expect(repository.requests, hasLength(2));
@@ -185,10 +190,78 @@ void main() {
       first.close();
       await tester.pump(const Duration(seconds: 1));
 
-      final reopened = container.listen(categoryCoverProvider(category()), (_, _) {});
+      final reopened = container.listen(
+        categoryCoverProvider(query()),
+        (_, _) {},
+      );
       expect(reopened.read().value?.url, coverUrl);
       await tester.pump();
       expect(repository.requests, hasLength(2));
+
+      reopened.close();
+      await tester.pump(const Duration(minutes: 15));
+      await tester.pump();
+
+      final expired = container.listen(
+        categoryCoverProvider(query()),
+        (_, _) {},
+      );
+      expect(expired.read().isLoading, isTrue);
+      await tester.pump();
+      expect(expired.read().value?.url, coverUrl);
+      expect(repository.requests, hasLength(3));
+    } finally {
+      container.dispose();
+    }
+  });
+
+  testWidgets('clearing the directory cache drops the selected cover', (
+    tester,
+  ) async {
+    final original = Uri.https('covers.example.com', '/original.jpg');
+    final replacement = Uri.https('covers.example.com', '/new.jpg');
+    Uri? availableCover = original;
+    final repository = _Catalog(
+      recommendations: (request) =>
+          _page(request, ['pop'], coverUrl: availableCover),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        musicCatalogRepositoryProvider.overrideWithValue(repository),
+        platformCacheRepositoryProvider.overrideWithValue(_ClearableCache()),
+      ],
+    );
+    final cover = categoryCoverProvider(
+      CategoryCoverQuery(
+        PlaylistCategory(
+          id: '14',
+          name: '流行',
+          sourceIds: {SourceCode.qs: '14'},
+        ),
+      ),
+    );
+
+    try {
+      final first = container.listen(cover, (_, _) {});
+      await tester.pump();
+      expect(first.read().requireValue?.url, original);
+      first.close();
+      await tester.pump();
+
+      availableCover = null;
+      final maintenance = container.listen(cacheMaintenanceProvider, (_, _) {});
+      await container.read(cacheMaintenanceProvider.notifier).clear();
+      expect(maintenance.read().hasError, isFalse);
+      final missing = container.listen(cover, (_, _) {});
+      await tester.pump();
+      expect(missing.read().requireValue, isNull);
+      missing.close();
+      await tester.pump(Duration.zero);
+
+      availableCover = replacement;
+      final recovered = container.listen(cover, (_, _) {});
+      await tester.pump();
+      expect(recovered.read().requireValue?.url, replacement);
     } finally {
       container.dispose();
     }
@@ -306,6 +379,14 @@ class _Catalog implements MusicCatalogRepository {
 class _AggregateSource extends DiscoverSourceNotifier {
   @override
   String build() => 'all';
+}
+
+class _ClearableCache implements PlatformCacheRepository {
+  @override
+  Future<void> clear(RequestScope scope) async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _Registry implements MusicPlatformRegistry {

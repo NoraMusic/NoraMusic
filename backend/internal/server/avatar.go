@@ -1,7 +1,6 @@
 package server
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -122,7 +121,7 @@ func detectAvatarImage(data []byte) string {
 	if len(data) < 16 || string(data[4:8]) != "ftyp" {
 		return ""
 	}
-	end := min(int64(binary.BigEndian.Uint32(data)), int64(len(data)))
+	end := min(int64(binary.BigEndian.Uint32(data)), int64(len(data)), 512)
 	for offset := int64(8); offset+4 <= end; offset += 4 {
 		if offset == 12 { // minor version
 			continue
@@ -371,6 +370,10 @@ func (s *Server) serveAccountAvatarImage(w http.ResponseWriter, r *http.Request,
 	if original {
 		image = avatar.Original
 	}
+	return s.serveAvatarImage(w, r, image, "private, max-age=3600")
+}
+
+func (s *Server) serveAvatarImage(w http.ResponseWriter, r *http.Request, image avatarImage, cacheControl string) error {
 	path := s.avatarFilePath(image.Hash, image.Mime)
 	if path == "" {
 		return fail(404, "AVATAR_NOT_FOUND")
@@ -378,7 +381,7 @@ func (s *Server) serveAccountAvatarImage(w http.ResponseWriter, r *http.Request,
 	etag := `"` + image.Hash + `"`
 	if strings.TrimSpace(r.Header.Get("If-None-Match")) == etag {
 		w.Header().Set("ETag", etag)
-		w.Header().Set("Cache-Control", "private, max-age=3600")
+		w.Header().Set("Cache-Control", cacheControl)
 		w.WriteHeader(http.StatusNotModified)
 		return nil
 	}
@@ -391,7 +394,7 @@ func (s *Server) serveAccountAvatarImage(w http.ResponseWriter, r *http.Request,
 	}
 	w.Header().Set("Content-Type", image.Mime)
 	w.Header().Set("ETag", etag)
-	w.Header().Set("Cache-Control", "private, max-age=3600")
+	w.Header().Set("Cache-Control", cacheControl)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusOK)
 	_, err = w.Write(data)

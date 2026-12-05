@@ -70,8 +70,20 @@ bool _isSupportedOriginal(Uint8List bytes) {
   if (bytes.length < 16 || String.fromCharCodes(bytes, 4, 8) != 'ftyp') {
     return false;
   }
-  final end = math.min(ByteData.sublistView(bytes).getUint32(0), bytes.length);
-  const imageBrands = {'avif', 'avis', 'heic', 'heix', 'hevc', 'hevx', 'mif1', 'msf1'};
+  final end = math.min(
+    ByteData.sublistView(bytes).getUint32(0),
+    math.min(bytes.length, 512),
+  );
+  const imageBrands = {
+    'avif',
+    'avis',
+    'heic',
+    'heix',
+    'hevc',
+    'hevx',
+    'mif1',
+    'msf1',
+  };
   for (var offset = 8; offset + 4 <= end; offset += 4) {
     if (offset != 12 &&
         imageBrands.contains(String.fromCharCodes(bytes, offset, offset + 4))) {

@@ -1,0 +1,6 @@
+These PNGs are rendered from NoraMusic's Flutter UserAvatarPresetGraphic
+and kBuiltInUserAvatars.
+
+The presets incorporate glyphs from Google Material Icons as shipped with
+Flutter under Creative Commons Attribution 4.0 International.
+https://creativecommons.org/licenses/by/4.0/

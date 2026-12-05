@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/data/database/dao/cache_dao.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/services/platform_request_scheduler.dart';
+import 'package:noramusic/features/catalog/application/catalog_playlist_categories.dart';
 import 'package:noramusic/infrastructure/network/catalog_network_providers.dart';
 
 /// 缓存容量上限的可选档位：显示标签（如 "512MB"）到字节数的映射，
@@ -61,10 +62,11 @@ class CacheMaintenance extends Notifier<AsyncValue<void>> {
   Future<void> clearAudio() =>
       _run((_) => ref.read(audioFileCacheProvider).clear());
 
-  /// 清空平台目录缓存并同步清掉 Flutter 内存图片缓存，
-  /// 避免清理后界面仍展示旧图片造成"没清干净"的错觉。
+  /// 清空平台目录缓存，同时清掉内存中的分类封面地址和图片缓存。
   Future<void> clear() => _run((scope) async {
+    final container = ref.container;
     await ref.read(platformCacheRepositoryProvider).clear(scope);
+    container.invalidate(categoryCoverProvider, asReload: true);
     PaintingBinding.instance.imageCache.clear();
   });
 

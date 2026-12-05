@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
@@ -91,9 +93,33 @@ final playlistCategoriesProvider = FutureProvider.autoDispose
       }
     }, retry: (_, _) => null);
 
+/// 分类重建只要平台和分类 ID 没变，就可以复用之前选好的封面。
+final class CategoryCoverQuery {
+  CategoryCoverQuery(PlaylistCategory category)
+    : id = category.id,
+      sourceIds = Map.unmodifiable(category.sourceIds);
+
+  final String id;
+  final Map<SourceCode, String> sourceIds;
+
+  @override
+  bool operator ==(Object other) =>
+      other is CategoryCoverQuery &&
+      other.id == id &&
+      mapEquals(other.sourceIds, sourceIds);
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    Object.hashAllUnordered(
+      sourceIds.entries.map((entry) => Object.hash(entry.key, entry.value)),
+    ),
+  );
+}
+
 /// 为分类选取一个平台封面，平台无图时依次尝试同名分类的其他来源。
 final categoryCoverProvider = FutureProvider.autoDispose
-    .family<({Uri url, SourceCode source})?, PlaylistCategory>((
+    .family<({Uri url, SourceCode source})?, CategoryCoverQuery>((
       ref,
       category,
     ) async {
@@ -131,6 +157,12 @@ final categoryCoverProvider = FutureProvider.autoDispose
                 .toList();
             if (covers.isNotEmpty) {
               final item = covers[offset % covers.length];
+              // 离屏会销毁卡片。保留成功选中的地址，滚回来时可直接查图片缓存。
+              if (!page.stale && ref.mounted) {
+                final link = ref.keepAlive();
+                final timer = Timer(const Duration(minutes: 15), link.close);
+                ref.onDispose(timer.cancel);
+              }
               return (
                 url: item.coverUrl!,
                 source: item.sourceCode ?? entry.key,

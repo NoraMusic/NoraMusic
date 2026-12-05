@@ -352,8 +352,6 @@ class _RecentTrackTile extends ConsumerWidget {
     final playingThis = isCurrent && isPlaying;
     final artistLabel = track.artists.map((artist) => artist.name).join(' / ');
     final coverRadius = BorderRadius.circular(16);
-    final coverPixels = (coverSize * MediaQuery.devicePixelRatioOf(context))
-        .ceil();
 
     return SizedBox(
       width: coverSize,
@@ -389,14 +387,8 @@ class _RecentTrackTile extends ConsumerWidget {
                         child: CoverImage(
                           semanticLabel: track.title,
                           size: coverSize,
-                          image: catalogTrackCover(
-                            ref,
-                            track,
-                            preferHighResolution: true,
-                            maxDecodeDimension: coverPixels,
-                          ),
+                          image: catalogTrackCover(ref, track),
                           borderRadius: coverRadius,
-                          shimmerWhileLoading: true,
                         ),
                       ),
                       PositionedDirectional(
@@ -794,13 +786,8 @@ class _PlaylistRow extends ConsumerWidget {
                       child: CoverImage(
                         semanticLabel: '${playlist.title} 封面',
                         size: coverSize,
-                        image: libraryPlaylistCover(
-                          ref,
-                          playlist,
-                          preferHighResolution: true,
-                        ),
+                        image: libraryPlaylistCover(ref, playlist),
                         borderRadius: home.innerRadius,
-                        shimmerWhileLoading: true,
                       ),
                     ),
                     Expanded(

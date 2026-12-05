@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"errors"
+	"log"
 	"net/http"
 	"net/mail"
 	"strings"
@@ -250,15 +251,17 @@ func (s *Server) refresh(w http.ResponseWriter, r *http.Request) error {
 		if e != nil {
 			return e
 		}
-		if status != "active" || expiry <= now() {
+		seenAt := now()
+		if status != "active" || expiry <= seenAt {
 			rejected = true
 			return nil
 		}
-		if _, e = tx.ExecContext(ctx, `INSERT INTO used_refresh_tokens(token_hash,session_id,used_at) VALUES (?,?,?)`, old, sid, now()); e != nil {
+		if _, e = tx.ExecContext(ctx, `INSERT INTO used_refresh_tokens(token_hash,session_id,used_at) VALUES (?,?,?)`, old, sid, seenAt); e != nil {
 			return e
 		}
-		_, e = tx.ExecContext(ctx, `UPDATE sessions SET access_token_hash=?,refresh_token_hash=?,access_expires_at=?,refresh_expires_at=? WHERE id=?`,
-			digest(access), digest(refresh), at, rt, sid)
+		_, e = tx.ExecContext(ctx, `UPDATE sessions SET access_token_hash=?,refresh_token_hash=?,access_expires_at=?,refresh_expires_at=?,
+			last_seen_at=MAX(COALESCE(last_seen_at,created_at),?) WHERE id=?`,
+			digest(access), digest(refresh), at, rt, seenAt, sid)
 		return e
 	})
 	if err != nil {
@@ -289,17 +292,28 @@ func (s *Server) authorize(next http.Handler) http.Handler {
 		defer cancel()
 		var p principal
 		var status string
-		var expiry int64
-		err := s.DB.QueryRowContext(ctx, `SELECT u.id,s.id,u.role,u.email,s.status,s.access_expires_at
+		var expiry, lastSeen int64
+		err := s.DB.QueryRowContext(ctx, `SELECT u.id,s.id,u.role,u.email,s.status,s.access_expires_at,COALESCE(s.last_seen_at,s.created_at)
 		FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.access_token_hash=? AND u.status='active'`,
-			digest(strings.TrimPrefix(raw, "Bearer "))).Scan(&p.UserID, &p.SessionID, &p.Role, &p.Email, &status, &expiry)
-		if err != nil || expiry <= now() || status != "active" {
+			digest(strings.TrimPrefix(raw, "Bearer "))).Scan(&p.UserID, &p.SessionID, &p.Role, &p.Email, &status, &expiry, &lastSeen)
+		seenAt := now()
+		if err != nil || expiry <= seenAt || status != "active" {
 			if r.URL.Path == "/api/v1/auth/logout" && err == nil && status == "revoked" {
 				w.WriteHeader(204)
 				return
 			}
 			writeError(w, r, fail(401, "AUTH_EXPIRED"))
 			return
+		}
+		// Rate-limit activity writes and let the authorized request proceed if a write fails.
+		if cutoff := seenAt - time.Minute.Milliseconds(); lastSeen <= cutoff {
+			activityCtx, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
+			_, err = s.DB.ExecContext(activityCtx, `UPDATE sessions SET last_seen_at=?
+				WHERE id=? AND status='active' AND COALESCE(last_seen_at,created_at)<=?`, seenAt, p.SessionID, cutoff)
+			cancel()
+			if err != nil {
+				log.Printf("record session activity: %v", err)
+			}
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
 	})

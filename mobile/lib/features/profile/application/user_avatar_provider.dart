@@ -442,7 +442,7 @@ class UserAvatarNotifier extends Notifier<UserAvatarState> {
     await _saveLocalRecord({
       'kind': 'custom',
       'hash': hash,
-      if (originalHash != null) 'originalHash': originalHash,
+      'originalHash': ?originalHash,
       'updatedAt': remote.updatedAt,
       'pendingUpload': false,
     });
@@ -643,8 +643,9 @@ class UserAvatarNotifier extends Notifier<UserAvatarState> {
     }
     if (_disposed || token != _opToken) return;
     await _writeCachedAvatarBytes(hash, cropped);
-    if (originalHash != hash)
+    if (originalHash != hash) {
       await _writeCachedAvatarBytes(originalHash, original);
+    }
     if (_disposed || token != _opToken) return;
     final loggedIn = _cloud.loggedIn;
     await _saveLocalRecord({

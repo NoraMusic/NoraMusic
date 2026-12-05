@@ -1124,7 +1124,6 @@ class CloudRepository extends ChangeNotifier {
       ['account', 'avatar', if (original) 'original'],
       call,
       expectedPartition: p,
-      responseType: ResponseType.bytes,
       onChunk: bytes.add,
       maxBytes: (original ? 16 : 4) * 1024 * 1024,
     );

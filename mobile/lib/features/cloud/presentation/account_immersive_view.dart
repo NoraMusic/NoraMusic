@@ -350,6 +350,9 @@ class _ImmersiveAccountHero extends ConsumerWidget {
     final photo = avatar.originalBytes ?? avatar.customBytes;
     final canvas = colors.canvas;
 
+    Widget preset() =>
+        _PresetHeroBackdrop(preset: avatar.resolvedPreset, height: height);
+
     final Widget photoLayer;
     if (photo != null) {
       photoLayer = Image(
@@ -363,14 +366,19 @@ class _ImmersiveAccountHero extends ConsumerWidget {
         alignment: const Alignment(0, -0.55),
         gaplessPlayback: true,
         filterQuality: FilterQuality.medium,
-        errorBuilder: (_, _, _) =>
-            _PresetHeroBackdrop(preset: avatar.resolvedPreset, height: height),
+        errorBuilder: (_, _, _) {
+          final cropped = avatar.customBytes;
+          if (cropped == null || identical(photo, cropped)) return preset();
+          return Image.memory(
+            cropped,
+            fit: BoxFit.cover,
+            alignment: const Alignment(0, -0.55),
+            errorBuilder: (_, _, _) => preset(),
+          );
+        },
       );
     } else {
-      photoLayer = _PresetHeroBackdrop(
-        preset: avatar.resolvedPreset,
-        height: height,
-      );
+      photoLayer = preset();
     }
 
     return SizedBox(

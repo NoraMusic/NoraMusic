@@ -1067,7 +1067,8 @@ class _HomeTabShellState extends ConsumerState<_HomeTabShell> {
   }
 }
 
-/// 保留各分支的导航栈、滚动位置和 Hero，固定绘制顺序以便淡化中途反转。
+/// 保留各分支的导航栈、滚动位置和 Hero，切 Tab 时直接切换而不套整页 Opacity saveLayer，
+/// 避免 Android Impeller 上叠加 ImageFiltered/BackdropFilter 时出现整页图片闪烁与重影。
 class _AnimatedBranchContainer extends StatefulWidget {
   const _AnimatedBranchContainer({
     required this.currentIndex,
@@ -1082,30 +1083,16 @@ class _AnimatedBranchContainer extends StatefulWidget {
       _AnimatedBranchContainerState();
 }
 
-class _AnimatedBranchContainerState extends State<_AnimatedBranchContainer>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
+class _AnimatedBranchContainerState extends State<_AnimatedBranchContainer> {
   late final List<HeroController> _heroControllers;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController.unbounded(
-      vsync: this,
-      value: widget.currentIndex.toDouble(),
-    );
     _heroControllers = List<HeroController>.generate(
       widget.children.length,
       (_) => MaterialApp.createMaterialHeroController(),
     );
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _controller.value = widget.currentIndex.toDouble();
-    }
   }
 
   @override
@@ -1119,18 +1106,6 @@ class _AnimatedBranchContainerState extends State<_AnimatedBranchContainer>
         _heroControllers.removeLast().dispose();
       }
     }
-    if (widget.currentIndex != oldWidget.currentIndex) {
-      final target = widget.currentIndex.toDouble();
-      if (MediaQuery.disableAnimationsOf(context)) {
-        _controller.value = target;
-      } else {
-        _controller.animateTo(
-          target,
-          duration: MotionDurations.tabSwitch,
-          curve: MotionCurves.fadeThrough,
-        );
-      }
-    }
   }
 
   @override
@@ -1138,7 +1113,6 @@ class _AnimatedBranchContainerState extends State<_AnimatedBranchContainer>
     for (final heroController in _heroControllers) {
       heroController.dispose();
     }
-    _controller.dispose();
     super.dispose();
   }
 
@@ -1146,43 +1120,30 @@ class _AnimatedBranchContainerState extends State<_AnimatedBranchContainer>
   Widget build(BuildContext context) {
     final canvas = NoraTokens.of(context).colors.canvas;
 
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) {
-        final position = _controller.value;
-        final lower = position.floor();
-        final upper = position.ceil();
-
-        return ClipRect(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              for (var i = 0; i < widget.children.length; i++)
-                _buildBranch(
-                  index: i,
-                  isVisible: i == lower || i == upper,
-                  opacity: i <= lower ? 1.0 : (position - lower).clamp(0.0, 1.0),
-                  canvas: canvas,
-                  child: widget.children[i],
-                ),
-            ],
-          ),
-        );
-      },
+    return ClipRect(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          for (var i = 0; i < widget.children.length; i++)
+            _buildBranch(
+              index: i,
+              canvas: canvas,
+              child: widget.children[i],
+            ),
+        ],
+      ),
     );
   }
 
   Widget _buildBranch({
     required int index,
-    required bool isVisible,
-    required double opacity,
     required Color canvas,
     required Widget child,
   }) {
     final isCurrent = index == widget.currentIndex;
 
     return Offstage(
-      offstage: !isCurrent && !isVisible,
+      offstage: !isCurrent,
       child: IgnorePointer(
         ignoring: !isCurrent,
         child: ExcludeFocus(
@@ -1193,12 +1154,8 @@ class _AnimatedBranchContainerState extends State<_AnimatedBranchContainer>
               excluding: !isCurrent,
               child: HeroControllerScope(
                 controller: _heroControllers[index],
-                child: Opacity(
-                  opacity: opacity,
-                  alwaysIncludeSemantics: isCurrent,
-                  child: RepaintBoundary(
-                    child: ColoredBox(color: canvas, child: child),
-                  ),
+                child: RepaintBoundary(
+                  child: ColoredBox(color: canvas, child: child),
                 ),
               ),
             ),

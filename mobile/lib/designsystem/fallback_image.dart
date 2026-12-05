@@ -40,19 +40,15 @@ class FallbackImage extends StatelessWidget {
   /// 渲染"主图→兜底图→占位"回退链，解码未完成时先显示下一级。
   @override
   Widget build(BuildContext context) {
-    // 渲染单张图片；帧未产出或加载失败时回退到给定兜底。
     Widget render(ImageProvider provider, Widget fallback, {Widget? loading}) =>
-        Image(
-          key: ValueKey(provider),
-          image: provider,
+        _GaplessImage(
+          provider: provider,
+          fallback: fallback,
+          loading: loading,
           width: width,
           height: height,
           fit: fit,
           alignment: alignment,
-          filterQuality: FilterQuality.medium,
-          frameBuilder: (_, child, frame, synchronous) =>
-              frame != null || synchronous ? child : loading ?? fallback,
-          errorBuilder: (_, _, _) => fallback,
         );
     final alternate = fallbackImage != image ? fallbackImage : null;
     final fallback = alternate != null
@@ -68,6 +64,59 @@ class FallbackImage extends StatelessWidget {
       loading: pending != null && alternate != null
           ? render(alternate, pending)
           : pending,
+    );
+  }
+}
+
+/// 配合 `Image(gaplessPlayback: true)` 保持已解码帧：
+/// 当 `TickerMode` 恢复或 `ImageStream` 重新解析时，`Image` 会把 `frame` 重置为 `null`，
+/// 但底层 `RawImage` 仍持有上一帧的 `ImageInfo`；此处在曾出过帧后继续返回 `child`，
+/// 避免切 Tab 或更新图片源时闪回占位图/骨架屏。
+class _GaplessImage extends StatefulWidget {
+  const _GaplessImage({
+    required this.provider,
+    required this.fallback,
+    this.loading,
+    this.width,
+    this.height,
+    required this.fit,
+    required this.alignment,
+  });
+
+  final ImageProvider provider;
+  final Widget fallback;
+  final Widget? loading;
+  final double? width;
+  final double? height;
+  final BoxFit fit;
+  final AlignmentGeometry alignment;
+
+  @override
+  State<_GaplessImage> createState() => _GaplessImageState();
+}
+
+class _GaplessImageState extends State<_GaplessImage> {
+  bool _hasRenderedFrame = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Image(
+      image: widget.provider,
+      width: widget.width,
+      height: widget.height,
+      fit: widget.fit,
+      alignment: widget.alignment,
+      gaplessPlayback: true,
+      filterQuality: FilterQuality.medium,
+      frameBuilder: (_, child, frame, synchronous) {
+        if (frame != null || synchronous) {
+          _hasRenderedFrame = true;
+          return child;
+        }
+        if (_hasRenderedFrame) return child;
+        return widget.loading ?? widget.fallback;
+      },
+      errorBuilder: (_, _, _) => widget.fallback,
     );
   }
 }
