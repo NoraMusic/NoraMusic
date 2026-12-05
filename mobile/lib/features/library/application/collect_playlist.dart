@@ -19,18 +19,21 @@ Future<List<Track>> collectPlaylistTracks(
   MusicCatalogRepository repository,
   CatalogEntityKey key,
   RequestScope scope, {
-  required void Function(int) onProgress,
+  required void Function(int count, int? total) onProgress,
 }) async {
   final tracks = <SongKey, Track>{};
   final fingerprints = <String>{};
   final cursors = <String>{};
+  final isQishui = key.source == SourceCode.qs;
+  String? nextCursor;
+  int? expectedTotal;
   var rawCount = 0;
   final lifetime = RequestLifetime(scope);
   for (var page = 1; page <= 500; page++) {
     final result = await lifetime.wait(
       repository.playlistTracks(
         key,
-        PageRequest(page: page, pageSize: 100),
+        PageRequest(page: page, pageSize: 100, cursor: nextCursor),
         scope: scope,
       ),
     );
@@ -38,17 +41,28 @@ Future<List<Track>> collectPlaylistTracks(
     final count = info.providerRawCount ?? result.items.length;
     final fingerprint = info.providerPageFingerprint;
     final cursor = info.nextCursor;
+    expectedTotal ??= info.total;
     final before = tracks.length;
     for (final track in result.items) {
       tracks[track.key] = track;
     }
     rawCount += count;
+    final inconsistentQishuiPage =
+        isQishui &&
+        ((scope.forceRefresh && result.stale) ||
+            expectedTotal == null ||
+            info.total != expectedTotal ||
+            expectedTotal > 10000 ||
+            tracks.length != rawCount ||
+            rawCount > expectedTotal ||
+            (info.hasMore && (cursor == null || rawCount == expectedTotal)));
     if (info.page != page ||
         result.warnings.isNotEmpty ||
         (count > 0 && result.items.isEmpty) ||
         (fingerprint != null && !fingerprints.add(fingerprint)) ||
         (cursor != null && info.hasMore && !cursors.add(cursor)) ||
         (info.hasMore && (count == 0 || tracks.length == before)) ||
+        inconsistentQishuiPage ||
         (!info.hasMore && info.total != null && rawCount < info.total!)) {
       throw const CatalogException(
         AppError(
@@ -59,9 +73,10 @@ Future<List<Track>> collectPlaylistTracks(
         ),
       );
     }
-    onProgress(tracks.length);
+    onProgress(tracks.length, info.total);
     lifetime.check();
     if (!info.hasMore) return tracks.values.toList(growable: false);
+    nextCursor = cursor;
   }
   throw const CatalogException(
     AppError(

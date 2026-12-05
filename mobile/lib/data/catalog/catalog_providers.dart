@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/core/platform/app_platform.dart';
 import 'package:noramusic/data/catalog/adapters/demo/demo_catalog.dart';
@@ -9,6 +11,7 @@ import 'package:noramusic/data/catalog/adapters/kg/kugou_catalog_adapter.dart';
 import 'package:noramusic/data/catalog/adapters/tx/tencent_catalog_adapter.dart';
 import 'package:noramusic/data/catalog/adapters/wy/netease_catalog_adapter.dart';
 import 'package:noramusic/data/catalog/adapters/mg/migu_catalog_adapter.dart';
+import 'package:noramusic/data/catalog/adapters/qs/qishui_catalog_adapter.dart';
 import 'package:noramusic/data/catalog/adapters/shared/catalog_transport.dart';
 import 'package:noramusic/infrastructure/network/catalog_http_client.dart';
 import 'package:noramusic/infrastructure/network/catalog_network_providers.dart';
@@ -40,6 +43,7 @@ final musicPlatformStrategiesProvider = Provider<List<MusicPlatformStrategy>>((
     String platform,
     Set<String> hosts, {
     Map<String, String> headers = const {},
+    String Function(Uint8List)? decodeBody,
   }) {
     final client = CatalogHttpClient(scheduler: scheduler, allowedHosts: hosts);
     ref.onDispose(client.close);
@@ -48,6 +52,7 @@ final musicPlatformStrategiesProvider = Provider<List<MusicPlatformStrategy>>((
       http: client,
       cache: cache,
       headers: headers,
+      decodeBody: decodeBody,
       version: 'catalog-cover-3',
     );
   }
@@ -89,6 +94,14 @@ final musicPlatformStrategiesProvider = Provider<List<MusicPlatformStrategy>>((
     ),
     NeteaseCatalogAdapter(transport('wy', NeteaseCatalogAdapter.hosts)),
     MiguCatalogAdapter(transport('mg', MiguCatalogAdapter.hosts)),
+    QishuiCatalogAdapter(
+      transport(
+        'qs',
+        QishuiCatalogAdapter.hosts,
+        headers: const {'User-Agent': 'Mozilla/5.0'},
+        decodeBody: QishuiCatalogAdapter.decodeMetadata,
+      ),
+    ),
     if (isIOS && iosMockCatalogEnabled) DemoCatalog(),
   ];
 });

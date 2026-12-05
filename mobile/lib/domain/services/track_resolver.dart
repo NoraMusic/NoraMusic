@@ -5,6 +5,7 @@ import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/services/resolved_url_cache.dart';
+import 'package:noramusic/domain/services/qishui_track_metadata.dart';
 import 'package:noramusic/domain/services/runtime_budget.dart';
 
 /// 解析所需的运行时能力抽象。
@@ -196,7 +197,7 @@ final class TrackResolver implements PlaybackUrlResolver {
         ),
       );
     }
-    final payload = track.providerPayload;
+    final payload = withQishuiPlaybackMetadata(track).providerPayload;
     if (payload == null) {
       throw const SourceException(
         AppError(

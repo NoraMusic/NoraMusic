@@ -76,6 +76,7 @@ final class SearchRequest {
     this.pageSize = 20,
     required this.source,
     this.type = SearchType.track,
+    this.cursor,
   }) : query = query.trim() {
     if (this.query.isEmpty || page < 1 || pageSize < 1 || pageSize > 100) {
       throw FormatException('Invalid search request');
@@ -87,6 +88,7 @@ final class SearchRequest {
   final int pageSize;
   final SourceCode source;
   final SearchType type;
+  final String? cursor;
 }
 
 /// 目录列表请求：按音源、分页、可选分类与排序拉取歌单/歌手等列表。

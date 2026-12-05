@@ -10,6 +10,7 @@ import 'package:noramusic/domain/models/provider_payload.dart';
 import 'package:noramusic/domain/repositories/music_catalog_repository.dart';
 import 'package:noramusic/domain/services/platform_request_scheduler.dart';
 import 'package:noramusic/domain/services/playback_track_metadata.dart';
+import 'package:noramusic/domain/services/qishui_track_metadata.dart';
 import 'package:noramusic/domain/services/track_matching_service.dart';
 import 'package:noramusic/domain/services/track_resolver.dart';
 
@@ -80,10 +81,10 @@ final class SourceSwitchCoordinator {
   });
 
   /// 兜底平台尝试顺序；实际队列与激活音源声明的能力取交集。
-  static const platformOrder = ['kw', 'kg', 'tx', 'wy', 'mg'];
+  static const platformOrder = ['kw', 'kg', 'tx', 'wy', 'mg', 'qs'];
 
   /// 一次播放操作允许的总解析预算上限，防止链式兜底无限占用运行时。
-  static const maxResolutionBudget = Duration(seconds: 192);
+  static const maxResolutionBudget = Duration(seconds: 224);
   final MusicCatalogRepository catalog;
   final TrackResolver resolver;
   final TrackMatchCache matches;
@@ -140,6 +141,20 @@ final class SourceSwitchSession {
   Object? _lastError;
   List<SourceCode>? _platforms;
 
+  late final _qishuiKey = qishuiPlaybackKey(original.key);
+  SongKey get _originalKey => _qishuiKey ?? original.key;
+
+  /// 当前音源支持汽水时，旧换源缓存不能跳过原平台的解析尝试。
+  bool get prefersOriginalQishui =>
+      _qishuiKey != null &&
+      owner.resolver.runtime.active.supports(
+        SourceCode.qs,
+        RuntimeProtocol.actionMusicUrl,
+      );
+
+  bool get _canResolveOriginal =>
+      forceOriginal || !original.requiresSourceMatching || _qishuiKey != null;
+
   /// 检查取消信号；已取消则抛结构化取消失败。
   void check() {
     if (cancellation.isCancelled) throw requestFailure('Cancelled');
@@ -162,7 +177,7 @@ final class SourceSwitchSession {
   /// 命中过的匹配平台其次、其余按固定顺序），再逐平台「匹配 -> 解析 -> 消费」。
   /// 当前代次的合法预取结果可以作为首个候选。
   /// 每次尝试受 [SourceSwitchCoordinator.attemptBudget] 约束，失败平台记入
-  /// 排除集后切换下一个，最多尝试 5 个平台；全部失败抛出最后一个错误。
+  /// 排除集后切换下一个，最多尝试六个平台。
   Future<T> run<T>(
     Future<T> Function(ResolvedTrackResource, RequestScope) consume, {
     bool consumeWithinBudget = true,
@@ -190,21 +205,20 @@ final class SourceSwitchSession {
           throw SourceException(active.noActiveSourceError());
         }
         final cached = allowSwitch ? owner.matches.get(original) : null;
-        final direct = forceOriginal || !original.requiresSourceMatching;
+        final direct = _canResolveOriginal;
         if (prepared != null && prepared.originalTrack.key == original.key) {
           final url = prepared.resolvedUrl;
           if (url.key == prepared.resourceTrack.key &&
               url.runtimeGeneration == active.runtimeGeneration &&
               active.supportsQuality(url.platform, url.quality) &&
-              (allowSwitch ||
-                  (direct && url.platform == original.key.sourceCode))) {
+              (allowSwitch || (direct && url.key == _originalKey))) {
             ready = prepared;
           }
         }
         _platforms =
             <SourceCode>{
               if (ready != null) ready.resolvedUrl.platform,
-              if (direct) original.key.sourceCode,
+              if (direct) _originalKey.sourceCode,
               if (allowSwitch && cached != null) cached.key.sourceCode,
               if (allowSwitch)
                 ...SourceSwitchCoordinator.platformOrder.map(SourceCode.new),
@@ -212,12 +226,24 @@ final class SourceSwitchSession {
               if (!active.supports(platform, RuntimeProtocol.actionMusicUrl)) {
                 return false;
               }
-              if (direct && platform == original.key.sourceCode) return true;
+              if (direct && platform == _originalKey.sourceCode) return true;
               return owner.catalog
                   .capabilities(platform)
                   .searchTypes
                   .contains(SearchType.track);
             }).toList();
+        if (_platforms!.isEmpty &&
+            _qishuiKey != null &&
+            !prefersOriginalQishui) {
+          throw const SourceException(
+            AppError(
+              code: ErrorCodes.sourcePlatformUnsupported,
+              message: '当前激活的音源不支持汽水播放',
+              kind: AppErrorKind.unsupported,
+              retryable: false,
+            ),
+          );
+        }
       } catch (error) {
         check();
         throw timedOut ? requestFailure('SourceTimeout') : error;
@@ -229,7 +255,7 @@ final class SourceSwitchSession {
 
     for (final platform in _platforms!) {
       check();
-      if (attemptedPlatforms.length >= 5) break;
+      if (attemptedPlatforms.length >= 6) break;
       if (!attemptedPlatforms.add(platform)) continue;
       final signal = CancellationSignal();
       unawaited(cancellation.whenCancelled.then((_) => signal.cancel()));
@@ -256,8 +282,7 @@ final class SourceSwitchSession {
                 ),
               ]);
         check();
-        if (resource.resourceTrack.key != original.key ||
-            original.requiresSourceMatching) {
+        if (resource.resourceTrack.key != _originalKey) {
           owner.matches.remember(original, resource.resourceTrack);
         }
         return result;
@@ -316,10 +341,11 @@ final class SourceSwitchSession {
       priority: scope.priority,
     );
     Track? candidate;
-    if (platform == original.key.sourceCode &&
-        (forceOriginal || !original.requiresSourceMatching)) {
+    if (platform == _originalKey.sourceCode && _canResolveOriginal) {
       candidate =
-          original.providerPayload?.completeness == PayloadCompleteness.complete
+          original.key == _originalKey &&
+              original.providerPayload?.completeness ==
+                  PayloadCompleteness.complete
           ? original
           : await RequestLifetime(metadataScope).wait(
               playbackTrackMetadata(
@@ -328,7 +354,7 @@ final class SourceSwitchSession {
                 scope: metadataScope,
               ),
             );
-      if (candidate?.key != original.key) throw _unavailable;
+      if (candidate?.key != _originalKey) throw _unavailable;
     } else {
       final cached = owner.matches.get(original);
       candidate = cached?.key.sourceCode == platform ? cached : null;

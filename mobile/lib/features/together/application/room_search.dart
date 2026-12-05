@@ -31,7 +31,7 @@ class RoomSearch extends Notifier<RoomSearchState> {
   String _query = '';
   String _source = 'kw';
   int _page = 0;
-  Map<SourceCode, int?>? _nextPages;
+  Map<SourceCode, CatalogSearchPosition?>? _nextPages;
   Map<SourceCode, List<Track>> _bufferedTracks = const {};
 
   /// 初始为空状态；Provider 销毁时取消防抖计时器与进行中的搜索。

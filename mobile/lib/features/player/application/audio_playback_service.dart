@@ -21,6 +21,7 @@ import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/repositories/music_catalog_repository.dart';
 import 'package:noramusic/domain/services/catalog_cover_parser.dart';
 import 'package:noramusic/domain/services/playback_track_metadata.dart';
+import 'package:noramusic/domain/services/qishui_track_metadata.dart';
 import 'package:noramusic/domain/services/track_resolver.dart';
 import 'package:noramusic/domain/services/source_switch_coordinator.dart';
 import 'package:noramusic/domain/services/platform_request_scheduler.dart';
@@ -382,10 +383,15 @@ final class AudioPlaybackService
   Future<AudioCacheLease?> _lookupCached(
     Track track,
     AudioQuality? quality,
-    CancellationSignal cancellation,
-  ) async {
+    CancellationSignal cancellation, {
+    bool includeOriginal = true,
+  }) async {
     if (cancellation.isCancelled) return null;
-    final cacheFuture = handler.acquireCached(track, quality);
+    final cacheFuture = handler.acquireCached(
+      track,
+      quality,
+      includeOriginal: includeOriginal,
+    );
     final lease = await Future.any<AudioCacheLease?>([
       cacheFuture,
       cancellation.whenCancelled.then((_) => null),
@@ -457,6 +463,17 @@ final class AudioPlaybackService
               (ceiling != null && preferred.index > ceiling.index)
           ? ceiling
           : preferred;
+      final session = offlineOnly
+          ? null
+          : _coordinatorFor(track)?.session(
+              track,
+              allowSwitch: allowSwitch?.call() ?? false,
+              cancellation: signal,
+              preferred: quality,
+              priority: RequestPriority.preload,
+              playbackResolver: isIOS ? resolver : null,
+            );
+      final preferOriginal = session?.prefersOriginalQishui == true;
       if (track.key.sourceCode != SourceCode.local) {
         final downloaded = await _lookupDownloaded(track, signal);
         if (signal.isCancelled) return null;
@@ -467,7 +484,15 @@ final class AudioPlaybackService
             localUri: downloaded,
           );
         }
-        final cached = await _lookupCached(track, quality, signal);
+        final cacheTrack = preferOriginal
+            ? withQishuiPlaybackMetadata(track)
+            : track;
+        final cached = await _lookupCached(
+          cacheTrack,
+          quality,
+          signal,
+          includeOriginal: !preferOriginal,
+        );
         if (signal.isCancelled) {
           cached?.release();
           return null;
@@ -475,7 +500,7 @@ final class AudioPlaybackService
         if (cached != null) {
           return PlaybackPreparation(
             originalTrack: track,
-            resourceTrack: cached.resourceTrack ?? track,
+            resourceTrack: cached.resourceTrack ?? cacheTrack,
             localUri: cached.file.uri,
             cacheLease: cached,
           );
@@ -483,16 +508,7 @@ final class AudioPlaybackService
       }
 
       if (offlineOnly && track.key.sourceCode != SourceCode.local) return null;
-      final switchCoordinator = _coordinatorFor(track);
-      if (switchCoordinator != null) {
-        final session = switchCoordinator.session(
-          track,
-          allowSwitch: allowSwitch?.call() ?? false,
-          cancellation: signal,
-          preferred: quality,
-          priority: RequestPriority.preload,
-          playbackResolver: isIOS ? resolver : null,
-        );
+      if (session != null) {
         final resource = await session.run<ResolvedTrackResource>(
           (resource, _) async => resource,
         );
@@ -729,17 +745,28 @@ final class AudioPlaybackService
             )) {
           return;
         }
-        // 已匹配的资源也可能以其自身曲目身份缓存。
+        // 汽水支持直连时先查同源缓存，旧的跨平台记录留给换源流程。
+        final preferOriginal = session?.prefersOriginalQishui == true;
         final mapped = offlineOnly
             ? null
             : preparedTrack != null && preparedTrack.key != track.key
             ? preparedTrack
-            : session?.allowSwitch == true && mediaTrack.requiresSourceMatching
+            : !preferOriginal &&
+                  session?.allowSwitch == true &&
+                  mediaTrack.requiresSourceMatching
             ? coordinator!.matches.get(mediaTrack)
             : null;
         _session = session;
-        for (final candidate in [mediaTrack, ?mapped]) {
-          final cached = await _lookupCached(candidate, quality, cancellation);
+        final cacheTrack = preferOriginal
+            ? withQishuiPlaybackMetadata(mediaTrack)
+            : mediaTrack;
+        for (final candidate in [cacheTrack, ?mapped]) {
+          final cached = await _lookupCached(
+            candidate,
+            quality,
+            cancellation,
+            includeOriginal: !preferOriginal,
+          );
           if (cancellation.isCancelled) {
             cached?.release();
             return;
@@ -1322,7 +1349,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   bool Function()? _autoCache;
   CachingAudioSource? _cacheSource;
   AudioCacheLease? _cacheLease;
-  ResolvedTrackResource? _iosCacheCandidate;
+  ResolvedTrackResource? _completedCacheCandidate;
   int? _firstAudibleAt;
 
   /// 绑定音频文件缓存及“自动缓存”开关读取器。
@@ -1357,9 +1384,9 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     );
   }
 
-  void _cacheCompletedIosTrack() {
-    final candidate = _iosCacheCandidate;
-    _iosCacheCandidate = null;
+  void _cacheCompletedTrack() {
+    final candidate = _completedCacheCandidate;
+    _completedCacheCandidate = null;
     final cache = _cache;
     if (candidate == null || cache == null || _autoCache?.call() != true) {
       return;
@@ -1367,7 +1394,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     final duration = _player.duration ?? Duration.zero;
     final track = candidate.resourceTrack;
     final catalogDuration = track.duration ?? Duration.zero;
-    // AVPlayer 继续使用原生在线音源。已播完曲目的缓存不会阻塞自动切歌。
+    // 已播完曲目的独立缓存不会阻塞自动切歌。
     unawaited(
       cache
           .cacheStream(
@@ -1386,10 +1413,15 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
   /// 查询曲目对应的缓存文件租约；缓存缺失或异常时返回 null，不阻塞播放。
   Future<AudioCacheLease?> acquireCached(
     Track track,
-    AudioQuality? quality,
-  ) async {
+    AudioQuality? quality, {
+    bool includeOriginal = true,
+  }) async {
     try {
-      return await _cache?.acquire(track, quality, includeOriginal: true);
+      return await _cache?.acquire(
+        track,
+        quality,
+        includeOriginal: includeOriginal,
+      );
     } catch (_) {
       return null;
     }
@@ -1623,7 +1655,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     _interruptedOperation = null;
     _wantsIosPlayback = false;
     _iosFileRestart = null;
-    _iosCacheCandidate = null;
+    _completedCacheCandidate = null;
     _firstAudibleAt = null;
     _originalKey = (originalTrack ?? track).key;
     _playbackGeneration = generation;
@@ -1713,6 +1745,10 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     try {
       final cache = _cache;
       final isAdaptiveStream = _isAdaptiveStream(uri);
+      // 汽水缓冲期间切歌会截断本地缓存代理的 Content-Length 响应。
+      // 用原生播放器读取在线地址，播完后再单独校验并写入缓存。
+      final cacheAfterCompletion =
+          _manageIosSession || resolved?.platform == SourceCode.qs;
       // LX 可能返回 HTTP 音频文件。回环代理保留原始 URL，并向服务器
       // 请求未压缩的响应，以保留 AVPlayer 的字节范围读取。
       final uriSource = AudioSource.uri(
@@ -1751,7 +1787,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
             _cacheLease = lease;
             source = AudioSource.uri(lease.file.uri);
           }
-        } else if (!_manageIosSession && !isAdaptiveStream) {
+        } else if (!cacheAfterCompletion && !isAdaptiveStream) {
           final cachedSource = _cacheSource = cache.source(
             track,
             resolved,
@@ -1834,12 +1870,12 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       _loadedLocalFile = localUri;
       _trackLoaded = true;
       _updateMediaDuration(duration ?? _player.duration);
-      if (_manageIosSession &&
+      if (cacheAfterCompletion &&
           cache != null &&
           resolved != null &&
           !isAdaptiveStream &&
           (uri.isScheme('http') || uri.isScheme('https'))) {
-        _iosCacheCandidate = ResolvedTrackResource(
+        _completedCacheCandidate = ResolvedTrackResource(
           originalTrack: original,
           resourceTrack: track,
           resolvedUrl: resolved,
@@ -1850,7 +1886,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
       }
     } catch (_) {
       if (operation == _operation) {
-        _iosCacheCandidate = null;
+        _completedCacheCandidate = null;
         final previousCache = _takeCache();
         await _stopEngines(operation);
         await _releaseTaken(previousCache);
@@ -2155,7 +2191,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     _playbackError = null;
     _resolutionCancellation?.cancel();
     _resolutionCancellation = null;
-    _iosCacheCandidate = null;
+    _completedCacheCandidate = null;
     _firstAudibleAt = null;
     _trackLoaded = false;
     if (fade) {
@@ -2400,7 +2436,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     }
     // 包括只先发 PlaybackEvent 的引擎，在通知上层切歌之前交接缓存。
     if (_trackLoaded && processing == AudioProcessingState.completed) {
-      _cacheCompletedIosTrack();
+      _cacheCompletedTrack();
     }
     _emitState(
       PlaybackState(
@@ -2453,7 +2489,7 @@ final class NoraAudioHandler extends BaseAudioHandler with QueueHandler {
     ++_operation;
     _cancelTrackFades();
     _trackLoaded = false;
-    _iosCacheCandidate = null;
+    _completedCacheCandidate = null;
     _resolutionCancellation?.cancel();
     for (final subscription in _subscriptions) {
       await subscription.cancel();

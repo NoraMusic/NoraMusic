@@ -112,7 +112,8 @@ final class PlatformCacheRepositoryImpl implements PlatformCacheRepository {
         'playlistSearch' ||
         'charts' ||
         'chartPeriods' ||
-        'chartTracks' => lastValidatedAt.add(const Duration(minutes: 15)),
+        'chartTracks' ||
+        'comments' => lastValidatedAt.add(const Duration(minutes: 15)),
         _ => retainedUntil,
       };
 

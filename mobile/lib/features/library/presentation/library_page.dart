@@ -368,7 +368,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
           kind: CatalogEntityKind.playlist,
         ),
         scope,
-        onProgress: (count) {
+        onProgress: (count, _) {
           if (!current()) return;
           _collectionProgress[id] = count;
           state = PageContent<void>(null);
@@ -462,7 +462,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
                 kind: CatalogEntityKind.playlist,
               ),
               scope,
-              onProgress: (count) {
+              onProgress: (count, _) {
                 if (!current()) return;
                 _collectionProgress[id] = count;
                 state = PageContent<void>(null);

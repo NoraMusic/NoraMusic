@@ -3,10 +3,18 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
+
+final discoverSupportsChartsProvider = Provider.family<bool, String>(
+  (ref, source) => ref
+      .watch(musicCatalogRepositoryProvider)
+      .capabilities(SourceCode(source))
+      .charts,
+);
 
 /// 发现页「私人漫游」状态：从当前选中音源的热门歌单与榜单中抽样并打乱曲目。
 @immutable
@@ -55,7 +63,9 @@ class DiscoverRoamingNotifier extends Notifier<DiscoverRoamingState> {
         recommendationsQuery(feedSource, CatalogSort.hot, maxPages: 3),
       ),
     );
-    final chartState = ref.watch(catalogFeedProvider(chartsQuery(feedSource)));
+    final chartState = ref.watch(discoverSupportsChartsProvider(feedSource))
+        ? ref.watch(catalogFeedProvider(chartsQuery(feedSource)))
+        : const CatalogFeedState(loading: false);
 
     final hasCandidates =
         hotState.playlists.isNotEmpty || chartState.playlists.isNotEmpty;
@@ -148,10 +158,10 @@ class DiscoverRoamingNotifier extends Notifier<DiscoverRoamingState> {
         recommendationsQuery(feedSource, CatalogSort.hot, maxPages: 3),
       ),
     );
-    final chartState = ref.read(catalogFeedProvider(chartsQuery(feedSource)));
+    final charts = _readCharts();
     await _loadPool(
       hotPlaylists: hotState.playlists,
-      charts: chartState.playlists,
+      charts: charts,
       replace: true,
     );
   }
@@ -163,13 +173,18 @@ class DiscoverRoamingNotifier extends Notifier<DiscoverRoamingState> {
         recommendationsQuery(feedSource, CatalogSort.hot, maxPages: 3),
       ),
     );
-    final chartState = ref.read(catalogFeedProvider(chartsQuery(feedSource)));
+    final charts = _readCharts();
     await _loadPool(
       hotPlaylists: hotState.playlists,
-      charts: chartState.playlists,
+      charts: charts,
       replace: false,
     );
   }
+
+  List<Playlist> _readCharts() =>
+      ref.read(discoverSupportsChartsProvider(feedSource))
+      ? ref.read(catalogFeedProvider(chartsQuery(feedSource))).playlists
+      : const [];
 
   Future<void> _loadPool({
     required List<Playlist> hotPlaylists,

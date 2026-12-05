@@ -396,7 +396,7 @@ final class _TrackOverlap {
         handler._activeLane = prepared.lane;
         handler._loadedLocalFile = prepared.uri;
         handler._cacheLease = prepared.lease;
-        handler._iosCacheCandidate = null;
+        handler._completedCacheCandidate = null;
         handler._firstAudibleAt = null;
         handler._readyLogged = false;
         handler._playingLogged = false;

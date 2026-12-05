@@ -11,6 +11,7 @@ import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/designsystem/source_picker_sheet.dart';
 import 'package:noramusic/domain/models/catalog.dart';
+import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 import 'package:noramusic/features/catalog/application/catalog_search.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_widgets.dart';
@@ -141,6 +142,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);
     final source = _initialSource ?? ref.watch<String>(searchSourceProvider);
+    final onlyTracks = source == SourceCode.qs.value;
     final history = ref.watch(searchHistoryProvider);
     final input = _controller.text.trim();
     final microDuration = MotionDurations.resolve(context, tokens.motion.fast);
@@ -161,7 +163,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     );
     final segmentSpacing = EdgeInsets.symmetric(vertical: tokens.space.xs);
     final segmentExtent = segmentTapHeight + segmentSpacing.vertical;
-    final showsSegments = _pageState == SearchPageState.result;
+    final showsSegments = _pageState == SearchPageState.result && !onlyTracks;
     final searchBar = SizedBox(
       height: inputHeight,
       child: _buildSearchBar(tokens, source, microDuration),
@@ -191,7 +193,13 @@ class _SearchPageState extends ConsumerState<SearchPage> {
       ),
       SearchPageState.result => KeyedSubtree(
         key: const ValueKey('search-pane-result'),
-        child: CatalogFeedBody(query: searchQuery(source, _submitted, _type)),
+        child: CatalogFeedBody(
+          query: searchQuery(
+            source,
+            _submitted,
+            onlyTracks ? SearchType.track : _type,
+          ),
+        ),
       ),
     };
 
@@ -299,7 +307,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                       textInputAction: TextInputAction.search,
                       style: tokens.typo.body,
                       decoration: InputDecoration(
-                        hintText: '搜索歌曲、歌手、歌单…',
+                        hintText: source == SourceCode.qs.value
+                            ? '搜索歌曲…'
+                            : '搜索歌曲、歌手、歌单…',
                         hintStyle: tokens.typo.body.copyWith(
                           color: tokens.colors.textTertiary,
                         ),

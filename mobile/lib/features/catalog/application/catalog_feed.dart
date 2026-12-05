@@ -129,7 +129,7 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
   bool _failedMore = false;
   bool _failedRefresh = false;
   final _pageFingerprints = <String>{};
-  Map<SourceCode, int?>? _searchNextPages;
+  Map<SourceCode, CatalogSearchPosition?>? _searchNextPages;
   Map<SourceCode, List<Track>> _searchBufferedTracks = const {};
 
   /// 构建初始加载态并在微任务里发起首屏加载；销毁时递增世代号取消在途请求。
@@ -205,7 +205,7 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
       late DateTime fetchedAt;
       var stale = false;
       var warnings = <AppError>[];
-      Map<SourceCode, int?>? searchNextPages;
+      Map<SourceCode, CatalogSearchPosition?>? searchNextPages;
       Map<SourceCode, List<Track>>? searchBufferedTracks;
       final lifetime = RequestLifetime(scope);
       switch (query.kind) {
@@ -334,7 +334,11 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
           final result = await lifetime.wait(
             repository.playlistTracks(
               key,
-              PageRequest(page: page, pageSize: query.pageSize),
+              PageRequest(
+                page: page,
+                pageSize: query.pageSize,
+                cursor: more ? previous.pageInfo?.nextCursor : null,
+              ),
               scope: scope,
             ),
           );
@@ -346,10 +350,6 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
       }
       if (!ref.mounted || generation != _generation || cancel.isCancelled) {
         return;
-      }
-      if (query.kind == CatalogFeedKind.search) {
-        _searchNextPages = searchNextPages;
-        _searchBufferedTracks = searchBufferedTracks ?? const {};
       }
       // 分页推进与各页之间按标识去重相互独立：去重只影响展示内容，不改变游标进度。
       final allTracks = <SongKey, Track>{
@@ -389,6 +389,10 @@ final class CatalogFeedController extends Notifier<CatalogFeedState> {
         throw requestFailure(ErrorCodes.paginationStalled);
       }
       if (!more) _pageFingerprints.clear();
+      if (query.kind == CatalogFeedKind.search) {
+        _searchNextPages = searchNextPages;
+        _searchBufferedTracks = searchBufferedTracks ?? const {};
+      }
       if (info.providerPageFingerprint case final String fingerprint) {
         _pageFingerprints.add(fingerprint);
       }

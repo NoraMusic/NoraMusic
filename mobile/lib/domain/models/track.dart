@@ -89,10 +89,9 @@ final class Track {
   final DateTime createdAt;
   final DateTime updatedAt;
 
-  /// 标记曲目是否需经"其他来源"匹配流程补全音源（如聚合来源 qs 或导入失败曲目）。
+  /// 标记需保留跨平台匹配能力的导入曲目；汽水可先按原始 ID 解析，失败再匹配。
   bool get requiresSourceMatching =>
-      importSource?.value == 'qs' ||
-      key.sourceCode.value == 'qs' ||
+      importSource == SourceCode.qs ||
       (key.sourceCode.value == 'import_unavailable' &&
           key.remoteSongId.startsWith('qs:'));
 

@@ -12,6 +12,7 @@ import 'package:noramusic/domain/models/playlist_category.dart';
 import 'package:noramusic/domain/repositories/music_catalog_repository.dart';
 import 'package:noramusic/domain/services/music_platform_registry.dart';
 import 'package:noramusic/domain/services/music_platform_strategy.dart';
+import 'package:noramusic/domain/services/qishui_track_metadata.dart';
 
 /// 统一目录仓储：按平台把请求委托给注册表选中的策略。
 ///
@@ -187,7 +188,7 @@ final class MusicCatalogRepositoryImpl implements MusicCatalogRepository {
     required RequestScope scope,
   }) async {
     final strategy = _strategyFor(
-      track.key.sourceCode,
+      qishuiPlaybackKey(track.key)?.sourceCode ?? track.key.sourceCode,
       CatalogOperation.lyrics,
     );
     return strategy.getLyrics(track, scope: scope);
@@ -201,7 +202,7 @@ final class MusicCatalogRepositoryImpl implements MusicCatalogRepository {
     required RequestScope scope,
   }) async {
     final strategy = _strategyFor(
-      track.key.sourceCode,
+      qishuiPlaybackKey(track.key)?.sourceCode ?? track.key.sourceCode,
       CatalogOperation.comments,
     );
     return strategy.getComments(track, sort: sort, scope: scope);

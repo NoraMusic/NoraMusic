@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:noramusic/data/catalog/adapters/shared/catalog_json.dart';
@@ -58,6 +59,7 @@ final class CachedCatalogTransport implements CatalogTransport {
     required this.cache,
     this.headers = const {},
     this.version = '1',
+    this.decodeBody,
   });
   /// 平台码，用于缓存隔离与请求调度分桶。
   final String platform;
@@ -69,6 +71,9 @@ final class CachedCatalogTransport implements CatalogTransport {
   final Map<String, String> headers;
   /// 缓存版本号，解析逻辑升级时递增以使旧缓存失效。
   final String version;
+
+  /// 按平台提取可缓存的目录响应，避免把音频地址等非目录字段落盘。
+  final String Function(Uint8List)? decodeBody;
 
   /// 先按 URL+参数+请求头指纹查缓存，未命中则回源；
   /// 网络类失败时等待缓存状态并把过期内容降级返回（stale=true），
@@ -134,6 +139,7 @@ final class CachedCatalogTransport implements CatalogTransport {
           form: form,
           jsonBody: jsonBody,
           headers: {'accept': 'application/json', ...headers, ...conditional},
+          decodeBody: decodeBody,
         ),
       );
     } on CatalogException catch (error) {

@@ -47,6 +47,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
     ('tx', 'QQ'),
     ('wy', '网易'),
     ('mg', '咪咕'),
+    ('qs', '汽水'),
   ];
 
   /// 内置平台列表，用于音源能力标签的展示顺序。
@@ -56,6 +57,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
     ('tx', 'QQ'),
     ('wy', '网易'),
     ('mg', '咪咕'),
+    ('qs', '汽水'),
   ];
 
   /// 走本地文件选择导入脚本，并按结果提示。
@@ -309,7 +311,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  '发现首页默认展示该平台的推荐歌单与榜单；仍可在发现页搜索框临时切换。',
+                  '发现页默认使用此平台，可在搜索框切换。',
                   style: TextStyle(
                     fontSize: 11.5,
                     color: tokens.colors.textSecondary,

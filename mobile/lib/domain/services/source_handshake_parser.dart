@@ -41,7 +41,7 @@ final class SourceHandshake {
 
 /// LX `inited` 握手解析。
 ///
-/// 外部拼写必须是 `qualitys`，不是 `qualities`。参考 preload 中五个在线
+/// 外部拼写必须是 `qualitys`，不是 `qualities`。在线
 /// 平台只允许 `musicUrl`；不能因为类型定义里出现 lyric/pic 就声明线上脚本
 /// 可搜索或可取歌词。过滤未知平台/action/quality 后必须至少剩一个有效的
 /// musicUrl 平台，否则激活失败。
@@ -56,7 +56,14 @@ final class SourceHandshakeParser {
   static const Set<String> supportedActions = {'musicUrl'};
 
   /// P1 支持的在线平台。`local` 的 lyric/pic 分支不是 P1 必需能力，不在此列。
-  static const Set<String> supportedPlatforms = {'kw', 'kg', 'tx', 'wy', 'mg'};
+  static const Set<String> supportedPlatforms = {
+    'kw',
+    'kg',
+    'tx',
+    'wy',
+    'mg',
+    'qs',
+  };
 
   /// P1 已验证的音质枚举，保留平台原始含义。
   static const Set<String> supportedQualities = {

@@ -11,6 +11,7 @@ import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/designsystem/source_picker_sheet.dart';
 import 'package:noramusic/domain/models/catalog.dart';
+import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 import 'package:noramusic/features/catalog/application/catalog_search.dart';
 import 'package:noramusic/features/discover/application/discover_roaming.dart';
@@ -254,10 +255,14 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
       CatalogSort.hot,
       maxPages: 3,
     );
-    final chartQuery = chartsQuery(feedSource);
+    final chartQuery = ref.watch(discoverSupportsChartsProvider(feedSource))
+        ? chartsQuery(feedSource)
+        : null;
     // Keep the feed queries live while their sections move offscreen.
     final spotlight = ref.watch(catalogFeedProvider(spotlightQuery));
-    final charts = ref.watch(catalogFeedProvider(chartQuery));
+    final charts = chartQuery == null
+        ? null
+        : ref.watch(catalogFeedProvider(chartQuery));
     final categoriesState = ref.watch(playlistCategoriesProvider(feedSource));
     final roamCategories = orderedRoamCategories(categoriesState.categories);
     final shownCategories = math.min(
@@ -267,9 +272,9 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
     final home = NoraHomeTokens.of(context);
 
     Future<void> refresh() async {
-      ref.invalidate(chartPreviewProvider);
+      if (chartQuery != null) ref.invalidate(chartPreviewProvider);
       await Future.wait([
-        for (final query in {spotlightQuery, chartQuery})
+        for (final query in {spotlightQuery, ?chartQuery})
           ref.read(catalogFeedProvider(query).notifier).refresh(),
         ref.read(playlistCategoriesProvider(feedSource).notifier).refresh(),
       ]);
@@ -355,27 +360,29 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                         padding: insets,
                       ),
                     ),
-                    SliverPadding(
-                      padding: insets.copyWith(
-                        top: home.sectionGap - 2,
-                        bottom: home.sectionTitleGap,
-                      ),
-                      sliver: SliverToBoxAdapter(
-                        child: _DiscoverSectionHeader(
-                          '排行榜',
-                          onTap: () => context.push('/discover/charts'),
+                    if (chartQuery != null && charts != null) ...[
+                      SliverPadding(
+                        padding: insets.copyWith(
+                          top: home.sectionGap - 2,
+                          bottom: home.sectionTitleGap,
+                        ),
+                        sliver: SliverToBoxAdapter(
+                          child: _DiscoverSectionHeader(
+                            '排行榜',
+                            onTap: () => context.push('/discover/charts'),
+                          ),
                         ),
                       ),
-                    ),
-                    DiscoverChartsSliver(
-                      key: ValueKey(chartQuery),
-                      state: charts,
-                      controller: ref.read(
-                        catalogFeedProvider(chartQuery).notifier,
+                      DiscoverChartsSliver(
+                        key: ValueKey(chartQuery),
+                        state: charts,
+                        controller: ref.read(
+                          catalogFeedProvider(chartQuery).notifier,
+                        ),
+                        source: feedSource,
+                        padding: insets,
                       ),
-                      source: feedSource,
-                      padding: insets,
-                    ),
+                    ],
                     SliverPadding(
                       padding: insets.copyWith(
                         top: home.sectionGap,
@@ -493,7 +500,10 @@ class _DiscoverSearch extends StatelessWidget {
         final showSearchIcon =
             contentWidth - sourceMaxWidth >=
             searchTextWidth + tokens.heights.iconMd + space.xs;
-        final placeholder = compact ? '搜索音乐' : '搜索音乐、歌单、歌手';
+        final searchLabel = source == SourceCode.qs.value
+            ? '搜索汽水歌曲'
+            : '搜索音乐、歌单、歌手';
+        final placeholder = compact ? '搜索音乐' : searchLabel;
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -537,7 +547,7 @@ class _DiscoverSearch extends StatelessWidget {
             Expanded(
               child: Semantics(
                 button: true,
-                label: '搜索音乐、歌单、歌手',
+                label: searchLabel,
                 child: InkWell(
                   onTap: onSearchTap,
                   child: Padding(

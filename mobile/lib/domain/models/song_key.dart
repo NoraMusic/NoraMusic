@@ -8,6 +8,10 @@ final class SourceCode {
 
   /// 内置：酷我音源。
   static const kw = SourceCode._('kw');
+
+  /// 内置：汽水音源。
+  static const qs = SourceCode._('qs');
+
   /// 内置：本地音源。
   static const local = SourceCode._('local');
 

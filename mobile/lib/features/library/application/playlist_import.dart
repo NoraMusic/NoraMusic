@@ -2,23 +2,25 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:noramusic/data/catalog/catalog_providers.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/request_scope.dart';
+import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/domain/repositories/music_catalog_repository.dart';
 import 'package:noramusic/domain/services/platform_request_scheduler.dart';
 import 'package:noramusic/features/library/application/collect_playlist.dart';
 import 'package:noramusic/features/library/application/playlist_reference.dart';
-import 'package:noramusic/features/library/application/qishui_import.dart';
-export 'package:noramusic/features/library/application/qishui_import.dart'
-    show isUnavailableImport;
 export 'package:noramusic/features/library/application/playlist_reference.dart'
     show parsePlaylistReference, detectPlaylistSource;
 
-/// 歌单导入服务的全局 provider，聚合目录仓库、引用解析器与汽水导入服务。
+/// 识别旧版导入的不可播放占位曲目。
+bool isUnavailableImport(Track track) =>
+    track.key.sourceCode.value == 'import_unavailable' &&
+    !track.requiresSourceMatching;
+
+/// 歌单导入使用目录仓库和分享链接解析器。
 final playlistImportServiceProvider = Provider(
   (ref) => PlaylistImportService(
     ref.watch(musicCatalogRepositoryProvider),
     resolver: ref.watch(playlistReferenceResolverProvider),
-    qishui: ref.watch(qishuiImportProvider),
   ),
 );
 
@@ -35,16 +37,12 @@ class ImportedPlaylist {
 
 /// 把用户粘贴的分享链接或 ID 解析为可导入的歌单快照。
 class PlaylistImportService {
-  /// [resolver] 负责短链/分享码解析，[qishui] 仅在处理汽水来源时使用。
-  PlaylistImportService(this.repository, {this.resolver, this.qishui});
-  final QishuiImportService? qishui;
+  /// [resolver] 负责短链与分享码解析。
+  PlaylistImportService(this.repository, {this.resolver});
   final PlaylistReferenceResolver? resolver;
   final MusicCatalogRepository repository;
 
   /// 预览导入内容：解析引用、读取歌单元信息并完整收集曲目。
-  ///
-  /// 汽水来源没有标准目录接口，必须走专用的 [QishuiImportService] 通道；
-  /// 其他来源先解析出歌单键，再逐页校验式拉取曲目，空歌单视为无效输入。
   Future<ImportedPlaylist> preview(
     String input,
     String source,
@@ -53,30 +51,44 @@ class PlaylistImportService {
     void Function(String message)? onStage,
   }) async {
     final lifetime = RequestLifetime(scope)..check();
-    if (source == 'qs') {
-      final reader = qishui;
-      if (reader == null) throw const FormatException('汽水歌单读取服务不可用');
-      final result = await lifetime.wait(
-        reader.preview(input, scope, onStage: onStage),
-      );
-      lifetime.check();
-      return ImportedPlaylist(result.key, result.playlist, result.tracks);
-    }
     final key = resolver == null
         ? parsePlaylistReference(input, source)
         : await lifetime.wait(resolver!.resolve(input, source, scope));
     lifetime.check();
+    final isQishui = key.source == SourceCode.qs;
+    // 汽水导入和同步需要平台新版本的歌单，不能拿已有的发现缓存当作同步结果。
+    final catalogScope = isQishui && !scope.forceRefresh
+        ? RequestScope(
+            requestId: scope.requestId,
+            generation: scope.generation,
+            deadline: scope.deadline,
+            cancellation: scope.cancellation,
+            priority: scope.priority,
+            forceRefresh: true,
+          )
+        : scope;
     final playlist = await lifetime.wait(
-      repository.playlist(key, scope: scope),
+      repository.playlist(key, scope: catalogScope),
     );
     final tracks = await collectPlaylistTracks(
       repository,
       key,
-      scope,
-      onProgress: onProgress ?? (_) {},
+      catalogScope,
+      onProgress: (count, total) {
+        onProgress?.call(count);
+        if (isQishui && total != null) onStage?.call('已读取 $count / $total 首');
+      },
     );
     lifetime.check();
     if (tracks.isEmpty) throw const FormatException('歌单没有可导入的歌曲');
-    return ImportedPlaylist(key, playlist, List.unmodifiable(tracks));
+    return ImportedPlaylist(
+      key,
+      isQishui ? playlist.copyWith(kind: PlaylistKind.localImport) : playlist,
+      List.unmodifiable(
+        isQishui
+            ? tracks.map((track) => track.withImportSource(SourceCode.qs))
+            : tracks,
+      ),
+    );
   }
 }

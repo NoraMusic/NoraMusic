@@ -13,12 +13,16 @@ const catalogSearchSources = [
   ('tx', 'QQ'),
   ('wy', '网易'),
   ('mg', '咪咕'),
+  ('qs', '汽水'),
 ];
+
+/// 某个来源的下一页位置。使用游标的平台会同时返回 cursor。
+typedef CatalogSearchPosition = ({int page, String? cursor});
 
 /// 一次搜索的聚合结果：合并后的分页、各来源下一页游标，以及超出展示上限的缓冲曲目。
 typedef CatalogSearchResult = ({
   CatalogSearchPage page,
-  Map<SourceCode, int?> nextPages,
+  Map<SourceCode, CatalogSearchPosition?> nextPages,
   Map<SourceCode, List<Track>> bufferedTracks,
 });
 
@@ -43,13 +47,17 @@ Future<CatalogSearchResult> searchCatalog({
   required SearchRequest request,
   required RequestScope scope,
   required Iterable<SourceCode> registeredSources,
-  Map<SourceCode, int?>? nextPages,
+  Map<SourceCode, CatalogSearchPosition?>? nextPages,
   Map<SourceCode, List<Track>> bufferedTracks = const {},
   CatalogSearchProgress? onProgress,
 }) async {
   if (request.source.value != 'all') {
     final page = await repository.search(
-      _providerRequest(repository, request),
+      _providerRequest(
+        repository,
+        request,
+        cursor: nextPages?[request.source]?.cursor,
+      ),
       scope: scope,
     );
     final visiblePage = request.type == SearchType.artist
@@ -58,8 +66,13 @@ Future<CatalogSearchResult> searchCatalog({
     return (
       page: visiblePage,
       nextPages: page.pageInfo.hasMore
-          ? {request.source: request.page + 1}
-          : <SourceCode, int?>{},
+          ? {
+              request.source: (
+                page: request.page + 1,
+                cursor: page.pageInfo.nextCursor,
+              ),
+            }
+          : <SourceCode, CatalogSearchPosition?>{},
       bufferedTracks: const <SourceCode, List<Track>>{},
     );
   }
@@ -70,7 +83,7 @@ Future<CatalogSearchResult> searchCatalog({
         for (final source in registeredSources)
           if (source != SourceCode.demo &&
               _supportsSearch(repository, source, request.type))
-            source: 1,
+            source: (page: 1, cursor: null),
       };
   if (pages.isEmpty) {
     throw const CatalogException(
@@ -87,8 +100,9 @@ Future<CatalogSearchResult> searchCatalog({
   for (final entry in pages.entries) {
     final requestForSource = () async {
       final pending = bufferedTracks[entry.key] ?? const <Track>[];
+      final position = entry.value;
       if (request.type == SearchType.track &&
-          (pending.length >= _tracksPerSource || entry.value == null)) {
+          (pending.length >= _tracksPerSource || position == null)) {
         return (
           source: entry.key,
           result: null as CatalogSearchPage?,
@@ -103,9 +117,10 @@ Future<CatalogSearchResult> searchCatalog({
             SearchRequest(
               query: request.query,
               source: entry.key,
-              page: entry.value!,
+              page: position!.page,
               pageSize: request.pageSize,
               type: request.type,
+              cursor: position.cursor,
             ),
           ),
           scope: scope,
@@ -158,7 +173,7 @@ Future<CatalogSearchResult> searchCatalog({
 /// 游标，并把失败来源转成可重试警告而非整页报错。
 CatalogSearchResult _assembleSearchResult({
   required SearchRequest request,
-  required Map<SourceCode, int?> pages,
+  required Map<SourceCode, CatalogSearchPosition?> pages,
   required Map<SourceCode, List<Track>> bufferedTracks,
   required Map<SourceCode, _SourceSearchResult> completed,
 }) {
@@ -189,7 +204,7 @@ CatalogSearchResult _assembleSearchResult({
     );
   }
 
-  final remaining = <SourceCode, int?>{};
+  final remaining = <SourceCode, CatalogSearchPosition?>{};
   final buffered = <SourceCode, List<Track>>{};
   final warnings = <AppError>[];
   final trackGroups = <List<Track>>[];
@@ -209,13 +224,16 @@ CatalogSearchResult _assembleSearchResult({
         final leftover = tracks.skip(_tracksPerSource).toList();
         if (leftover.isNotEmpty) buffered[item.source] = leftover;
       }
-      final nextPage = result == null
+      final nextPosition = result == null
           ? pages[item.source]
           : result.pageInfo.hasMore
-          ? pages[item.source]! + 1
+          ? (
+              page: pages[item.source]!.page + 1,
+              cursor: result.pageInfo.nextCursor,
+            )
           : null;
-      if (nextPage != null || buffered.containsKey(item.source)) {
-        remaining[item.source] = nextPage;
+      if (nextPosition != null || buffered.containsKey(item.source)) {
+        remaining[item.source] = nextPosition;
       }
       if (result != null) warnings.addAll(result.warnings);
     } else {
@@ -288,12 +306,14 @@ bool _supportsSearch(
 /// 按来源能力改写请求：来源不支持歌手搜索时降级为曲目搜索，避免直接失败。
 SearchRequest _providerRequest(
   MusicCatalogRepository repository,
-  SearchRequest request,
-) => SearchRequest(
+  SearchRequest request, {
+  String? cursor,
+}) => SearchRequest(
   query: request.query,
   source: request.source,
   page: request.page,
   pageSize: request.pageSize,
+  cursor: cursor ?? request.cursor,
   type:
       request.type == SearchType.artist &&
           !repository

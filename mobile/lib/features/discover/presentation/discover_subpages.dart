@@ -8,7 +8,9 @@ import 'package:noramusic/designsystem/glass/nora_floating_chrome.dart';
 import 'package:noramusic/designsystem/glass/nora_glass_app_bar.dart';
 import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/domain/models/catalog.dart';
+import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
+import 'package:noramusic/features/discover/application/discover_roaming.dart';
 import 'package:noramusic/features/discover/presentation/discover_feed_sections.dart';
 import 'package:noramusic/features/discover/presentation/discover_notifier.dart';
 import 'package:noramusic/features/discover/presentation/playlist_categories.dart';
@@ -52,10 +54,15 @@ class _DiscoverPlaylistsPageState extends ConsumerState<DiscoverPlaylistsPage> {
       settingsProvider.select((settings) => settings.defaultPlatform),
     );
     final feedSource = discoveryCatalogSource(source, defaultPlatform);
-    final category = _categorySource == null || _categorySource == feedSource
+    final supportsNewest = feedSource != SourceCode.qs.value;
+    final category = (_categorySource == null || _categorySource == feedSource)
         ? _category
         : '';
-    final query = recommendationsQuery(feedSource, _sort, category: category);
+    final query = recommendationsQuery(
+      feedSource,
+      supportsNewest ? _sort : CatalogSort.hot,
+      category: category,
+    );
     final state = ref.watch(catalogFeedProvider(query));
     final controller = ref.read(catalogFeedProvider(query).notifier);
 
@@ -70,10 +77,12 @@ class _DiscoverPlaylistsPageState extends ConsumerState<DiscoverPlaylistsPage> {
         header: NoraGlassToolbar(
           title: '推荐歌单',
           onBack: () => routeBack(context, '/discover'),
-          trailing: _DiscoverSortSegmentedPill(
-            value: _sort,
-            onChanged: (option) => setState(() => _sort = option),
-          ),
+          trailing: !supportsNewest
+              ? null
+              : _DiscoverSortSegmentedPill(
+                  value: _sort,
+                  onChanged: (option) => setState(() => _sort = option),
+                ),
         ),
         bodyBuilder: (topPadding) => LayoutBuilder(
           builder: (context, constraints) {
@@ -188,6 +197,21 @@ class DiscoverChartsPage extends ConsumerWidget {
       settingsProvider.select((settings) => settings.defaultPlatform),
     );
     final feedSource = discoveryCatalogSource(source, defaultPlatform);
+    if (!ref.watch(discoverSupportsChartsProvider(feedSource))) {
+      return Scaffold(
+        backgroundColor: tokens.colors.canvas,
+        body: ImmersiveGlassAppBar(
+          header: NoraGlassToolbar(
+            title: '排行榜',
+            onBack: () => routeBack(context, '/discover'),
+          ),
+          bodyBuilder: (topPadding) => Padding(
+            padding: EdgeInsets.only(top: topPadding + space.md),
+            child: const DiscoverFeedMessage(message: '当前平台暂无排行榜'),
+          ),
+        ),
+      );
+    }
     final query = chartsQuery(feedSource, pageSize: 12);
     final state = ref.watch(catalogFeedProvider(query));
     final controller = ref.read(catalogFeedProvider(query).notifier);

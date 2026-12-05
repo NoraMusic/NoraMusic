@@ -5,17 +5,24 @@ import 'package:noramusic/domain/models/song_key.dart';
 /// 展开尺寸占位并过滤非法或带凭据的地址。
 abstract final class CatalogCoverParser {
   static final _kuwoPlaylistThumbnail = RegExp(
-    r'^(/star/userpl2015/\d+/\d+/\d+_\d+_)\d+(\.jpg)$',
+    r'^(/star/userpl2015/\d+/\d+/\d+_\d+)(?:_\d+|b)(\.jpg)$',
   );
   static final _kuwoAlbumThumbnail = RegExp(r'^/star/albumcover/[1-9]\d{1,3}/');
   static final _kugouThumbnail = RegExp(
     r'^(/(?:soft/collection|custom|mcommon|stdmusic)/)[1-9]\d*(/\d{8}/[^/]+)$',
   );
   static final _qqPlaylistCover = RegExp(r'^(/music_cover/[^/]+/)(\d{1,4})$');
+  static final _qqUserPlaylistThumbnail = RegExp(
+    r'^imageView2/4/w/([1-9]\d{0,3})/h/\1$',
+  );
   static final _qqAlbumThumbnail = RegExp(
     r'^(/music/photo_new/T002R)(?:90x90|150x150|300x300|500x500)(M000[A-Za-z0-9]+\.jpg)$',
   );
   static final _neteaseThumbnailSize = RegExp(r'^\d+y\d+$');
+  static final _neteaseImageViewThumbnail = RegExp(
+    r'((?:^|%7C)imageView=1&thumbnail=)([1-9]\d{0,3})y\2(?=&?$)',
+    caseSensitive: false,
+  );
   static final _miguSmallCover = RegExp(r'_s(\.(?:webp|jpg|png))$');
 
   /// 依次解析候选值，返回第一个可用的封面 URI，全部无效返回 null。
@@ -62,6 +69,13 @@ abstract final class CatalogCoverParser {
     try {
       var uri = Uri.parse(raw);
       if (uri.host.isEmpty) return null;
+      // 酷我旧专题的专辑封面仍带有 81 端口，同一文件可从默认端口获取。
+      if (uri.scheme == 'http' &&
+          uri.host == 'img1.kwcdn.kuwo.cn' &&
+          uri.port == 81 &&
+          uri.path.startsWith('/star/albumcover/')) {
+        uri = uri.replace(port: 80);
+      }
       if (upgrade && uri.scheme == 'http') {
         uri = uri.replace(scheme: 'https');
       }
@@ -79,25 +93,34 @@ abstract final class CatalogCoverParser {
     if (host.endsWith('.kuwo.cn')) {
       final thumbnail = _kuwoPlaylistThumbnail.firstMatch(path);
       if (thumbnail != null) {
-        return uri.replace(path: '${thumbnail[1]}${thumbnail[2]}');
+        return uri.replace(path: '${thumbnail[1]}_${thumbnail[2]}');
       }
       if (_kuwoAlbumThumbnail.hasMatch(path)) {
         return kuwoOriginalCoverUri(uri);
       }
     }
 
-    if (host.endsWith('.kugou.com')) {
+    if (host.endsWith('.kugou.com') || host.endsWith('.kgimg.com')) {
       final thumbnail = _kugouThumbnail.firstMatch(path);
       if (thumbnail != null) {
         return uri.replace(path: '${thumbnail[1]}0${thumbnail[2]}');
       }
     }
 
+    const qqPlaylistSize = 1000;
     if (host == 'qpic.y.qq.com') {
       final cover = _qqPlaylistCover.firstMatch(path);
       // QQ 歌单的 /0 会返回通用占位图，1000 是图床支持的大尺寸。
-      if (cover != null && int.parse(cover[2]!) < 1000) {
-        return uri.replace(path: '${cover[1]}1000');
+      if (cover != null && int.parse(cover[2]!) < qqPlaylistSize) {
+        return uri.replace(path: '${cover[1]}$qqPlaylistSize');
+      }
+    }
+    if (host == 'music-file.y.qq.com' && path.startsWith('/songlist/')) {
+      final thumbnail = _qqUserPlaylistThumbnail.firstMatch(uri.query);
+      if (thumbnail != null && int.parse(thumbnail[1]!) < qqPlaylistSize) {
+        return uri.replace(
+          query: 'imageView2/4/w/$qqPlaylistSize/h/$qqPlaylistSize',
+        );
       }
     }
 
@@ -108,12 +131,25 @@ abstract final class CatalogCoverParser {
       }
     }
 
-    if (host.endsWith('.music.126.net') &&
-        _neteaseThumbnailSize.hasMatch(uri.queryParameters['param'] ?? '')) {
-      final query = {...uri.queryParametersAll}..remove('param');
-      return query.isEmpty
-          ? Uri.parse(uri.toString().replaceFirst('?${uri.query}', ''))
-          : uri.replace(queryParameters: query);
+    if (host.endsWith('.music.126.net')) {
+      const size = 600;
+      final thumbnail = _neteaseImageViewThumbnail.firstMatch(uri.query);
+      if (thumbnail != null && int.parse(thumbnail[2]!) < size) {
+        // 只调整最后一步缩略尺寸，保留前面的封面文字、水印和处理顺序。
+        return uri.replace(
+          query: uri.query.replaceRange(
+            thumbnail.start,
+            thumbnail.end,
+            '${thumbnail[1]}${size}y$size',
+          ),
+        );
+      }
+      if (_neteaseThumbnailSize.hasMatch(uri.queryParameters['param'] ?? '')) {
+        final query = {...uri.queryParametersAll}..remove('param');
+        return query.isEmpty
+            ? Uri.parse(uri.toString().replaceFirst('?${uri.query}', ''))
+            : uri.replace(queryParameters: query);
+      }
     }
 
     if (host == 'd.musicapp.migu.cn' && path.startsWith('/data/oss/')) {
