@@ -163,22 +163,21 @@ class _CommentsBodyState extends State<_CommentsBody> {
             ),
           ],
         );
+        final scrollable = widget.remote
+            ? RefreshIndicator.adaptive(
+                key: ValueKey(widget.sort),
+                semanticsLabel: '刷新评论',
+                onRefresh: () async {
+                  if (!widget.loading) await widget.onRefresh();
+                },
+                child: list,
+              )
+            : list;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (!scrollHeader) header,
-            Expanded(
-              child: widget.remote
-                  ? RefreshIndicator.adaptive(
-                      key: ValueKey(widget.sort),
-                      semanticsLabel: '刷新评论',
-                      onRefresh: () async {
-                        if (!widget.loading) await widget.onRefresh();
-                      },
-                      child: list,
-                    )
-                  : list,
-            ),
+            Expanded(child: scrollable),
           ],
         );
       },
@@ -230,12 +229,17 @@ class _CommentsBodyState extends State<_CommentsBody> {
       );
     }
     final currentYear = DateTime.now().year;
+    final dividerIndent = 34.0 + tokens.space.md;
     return SliverPadding(
-      padding: EdgeInsets.only(top: tokens.space.xs, bottom: tokens.space.sm),
+      padding: EdgeInsets.only(top: tokens.space.xs, bottom: tokens.space.md),
       sliver: SliverList.separated(
         itemCount: items.length,
         itemBuilder: (context, index) => _commentRow(items[index], currentYear),
-        separatorBuilder: (context, index) => SizedBox(height: tokens.space.sm),
+        separatorBuilder: (context, index) => Divider(
+          height: 1,
+          indent: dividerIndent,
+          color: tokens.colors.hairline,
+        ),
       ),
     );
   }
@@ -252,176 +256,163 @@ class _CommentsBodyState extends State<_CommentsBody> {
     final primary = tokens.colors.textPrimary;
     final avatarSeed = userName.codeUnits.fold<int>(0, (acc, unit) => acc + unit);
     final avatarTint = NoraColorTokens.memberColor(avatarSeed);
-    final cardPad = tokens.space.md + tokens.space.xxs;
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: tokens.colors.surface.withValues(alpha: isDark ? 0.42 : 0.72),
-        borderRadius: tokens.shape.rMd,
-        border: Border.all(
-          color: isDark
-              ? tokens.colors.hairline
-              : tokens.colors.surface.withValues(alpha: 0.76),
-          width: 0.8,
-        ),
-      ),
-      child: Padding(
-        padding: EdgeInsets.all(cardPad),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ExcludeSemantics(
-              child: Container(
-                width: 34,
-                height: 34,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: avatarTint.withValues(alpha: isDark ? 0.24 : 0.14),
-                  border: Border.all(
-                    color: avatarTint.withValues(alpha: isDark ? 0.34 : 0.20),
-                    width: 0.8,
-                  ),
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: tokens.space.md),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ExcludeSemantics(
+            child: Container(
+              width: 34,
+              height: 34,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: avatarTint.withValues(alpha: isDark ? 0.24 : 0.14),
+                border: Border.all(
+                  color: avatarTint.withValues(alpha: isDark ? 0.34 : 0.20),
+                  width: 0.8,
                 ),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    userName.characters.first,
-                    style: tokens.typo.caption.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: isDark
-                          ? Color.lerp(avatarTint, tokens.colors.textPrimary, 0.35)
-                          : avatarTint,
-                    ),
+              ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  userName.characters.first,
+                  style: tokens.typo.caption.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: isDark
+                        ? Color.lerp(avatarTint, tokens.colors.textPrimary, 0.35)
+                        : avatarTint,
                   ),
                 ),
               ),
             ),
-            SizedBox(width: tokens.space.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
+          ),
+          SizedBox(width: tokens.space.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            userName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: tokens.typo.bodyStrong.copyWith(
+                              color: primary,
+                            ),
+                          ),
+                          if (date.isNotEmpty) ...[
+                            SizedBox(height: tokens.space.xxs),
                             Text(
-                              userName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: tokens.typo.bodyStrong.copyWith(
-                                color: primary,
+                              date,
+                              style: tokens.typo.caption.copyWith(
+                                color: tokens.colors.textTertiary,
                               ),
                             ),
-                            if (date.isNotEmpty) ...[
-                              SizedBox(height: tokens.space.xxs),
-                              Text(
-                                date,
-                                style: tokens.typo.caption.copyWith(
-                                  color: tokens.colors.textTertiary,
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (comment.likes > 0) ...[
+                      SizedBox(width: tokens.space.sm),
+                      _likeCount(comment.likes),
+                    ],
+                  ],
+                ),
+                SizedBox(height: tokens.space.sm),
+                Text(
+                  comment.text,
+                  style: tokens.typo.body.copyWith(
+                    color: primary,
+                    height: 1.48,
+                  ),
+                ),
+                if (showReplies)
+                  Padding(
+                    padding: EdgeInsets.only(top: tokens.space.sm),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? tokens.colors.surfaceSunken.withValues(alpha: 0.45)
+                            : tokens.colors.surfaceSunken.withValues(alpha: 0.60),
+                        borderRadius: tokens.shape.rSm,
+                        border: Border.all(
+                          color: tokens.colors.hairline,
+                          width: 0.6,
+                        ),
+                      ),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: tokens.space.md,
+                        ),
+                        child: Column(
+                          children: [
+                            for (var i = 0; i < comment.replies.length; i++) ...[
+                              if (i > 0)
+                                Divider(
+                                  height: 1,
+                                  color: tokens.colors.hairline,
                                 ),
-                              ),
+                              _replyRow(comment.replies[i], currentYear),
                             ],
                           ],
                         ),
                       ),
-                      if (comment.likes > 0) ...[
-                        SizedBox(width: tokens.space.sm),
-                        _likeCount(comment.likes),
-                      ],
-                    ],
-                  ),
-                  SizedBox(height: tokens.space.sm),
-                  Text(
-                    comment.text,
-                    style: tokens.typo.body.copyWith(
-                      color: primary,
-                      height: 1.48,
                     ),
                   ),
-                  if (showReplies)
-                    Padding(
-                      padding: EdgeInsets.only(top: tokens.space.sm),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? tokens.colors.surfaceSunken.withValues(alpha: 0.45)
-                              : tokens.colors.surfaceSunken.withValues(alpha: 0.60),
-                          borderRadius: tokens.shape.rSm,
-                          border: Border.all(
-                            color: tokens.colors.hairline,
-                            width: 0.6,
-                          ),
+                if (comment.replies.isNotEmpty)
+                  Padding(
+                    padding: EdgeInsets.only(top: tokens.space.xs),
+                    child: InkWell(
+                      borderRadius: tokens.shape.rSm,
+                      onTap: () => setState(() {
+                        if (!_repliesOpen.remove(commentId)) {
+                          _repliesOpen.add(commentId);
+                        }
+                      }),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          vertical: tokens.space.xs + tokens.space.xxs,
                         ),
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: tokens.space.md,
-                          ),
-                          child: Column(
-                            children: [
-                              for (var i = 0; i < comment.replies.length; i++) ...[
-                                if (i > 0)
-                                  Divider(
-                                    height: 1,
-                                    color: tokens.colors.hairline,
-                                  ),
-                                _replyRow(comment.replies[i], currentYear),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  if (comment.replies.isNotEmpty)
-                    Padding(
-                      padding: EdgeInsets.only(top: tokens.space.xs),
-                      child: InkWell(
-                        borderRadius: tokens.shape.rSm,
-                        onTap: () => setState(() {
-                          if (!_repliesOpen.remove(commentId)) {
-                            _repliesOpen.add(commentId);
-                          }
-                        }),
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(
-                            vertical: tokens.space.xs + tokens.space.xxs,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  showReplies
-                                      ? '收起回复（${comment.replies.length}）'
-                                      : '查看回复（${comment.replies.length}）',
-                                  style: tokens.typo.caption.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                    color: tokens.colors.accent,
-                                  ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                showReplies
+                                    ? '收起回复（${comment.replies.length}）'
+                                    : '查看回复（${comment.replies.length}）',
+                                style: tokens.typo.caption.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: tokens.colors.accent,
                                 ),
                               ),
-                              SizedBox(width: tokens.space.xs),
-                              Icon(
-                                showReplies
-                                    ? Icons.keyboard_arrow_up_rounded
-                                    : Icons.keyboard_arrow_down_rounded,
-                                size: tokens.heights.iconSm,
-                                color: tokens.colors.accent,
-                              ),
-                            ],
-                          ),
+                            ),
+                            SizedBox(width: tokens.space.xs),
+                            Icon(
+                              showReplies
+                                  ? Icons.keyboard_arrow_up_rounded
+                                  : Icons.keyboard_arrow_down_rounded,
+                              size: tokens.heights.iconSm,
+                              color: tokens.colors.accent,
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -534,11 +525,10 @@ class _CommentsHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = NoraTokens.of(context);
-    final isDark = tokens.brightness == Brightness.dark;
     final secondary = tokens.colors.textSecondary;
     final onSort = this.onSort;
 
-    Widget pillOption(CommentSort value, String label) {
+    Widget sortTab(CommentSort value, String label) {
       final selected = sort == value;
       return Semantics(
         button: true,
@@ -547,31 +537,37 @@ class _CommentsHeader extends StatelessWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onSort == null || selected ? null : () => onSort(value),
-          child: AnimatedContainer(
-            duration: MotionDurations.resolve(
-              context,
-              MotionDurations.micro,
-              reduced: Duration.zero,
-            ),
-            curve: Curves.easeOutCubic,
-            padding: EdgeInsets.symmetric(
-              horizontal: tokens.space.md,
-              vertical: tokens.space.xs + tokens.space.xxs,
-            ),
-            decoration: BoxDecoration(
-              color: selected
-                  ? tokens.colors.accent.withValues(alpha: isDark ? 0.84 : 0.90)
-                  : Colors.transparent,
-              borderRadius: tokens.shape.rPill,
-            ),
-            child: Text(
-              label,
-              style: tokens.typo.caption.copyWith(
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                color: selected
-                    ? tokens.colors.textOnAccent
-                    : tokens.colors.textSecondary,
-              ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
+                  style: tokens.typo.caption.copyWith(
+                    fontSize: 13.5,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected
+                        ? tokens.colors.textPrimary
+                        : tokens.colors.textTertiary,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                AnimatedContainer(
+                  duration: MotionDurations.resolve(
+                    context,
+                    MotionDurations.micro,
+                    reduced: Duration.zero,
+                  ),
+                  curve: Curves.easeOutCubic,
+                  width: selected ? 14 : 0,
+                  height: 2.2,
+                  decoration: BoxDecoration(
+                    color: tokens.colors.accent,
+                    borderRadius: tokens.shape.rPill,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -581,9 +577,10 @@ class _CommentsHeader extends StatelessWidget {
     final labels = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          spacing: tokens.space.sm,
-          crossAxisAlignment: WrapCrossAlignment.center,
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
           children: [
             Semantics(
               header: true,
@@ -596,29 +593,17 @@ class _CommentsHeader extends StatelessWidget {
                 ),
               ),
             ),
-            if (total != null)
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: tokens.colors.surface.withValues(
-                    alpha: isDark ? 0.36 : 0.56,
-                  ),
-                  borderRadius: tokens.shape.rPill,
-                ),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: tokens.space.sm,
-                    vertical: tokens.space.xxs,
-                  ),
-                  child: Text(
-                    '$total',
-                    semanticsLabel: '共 $total 条评论',
-                    style: tokens.typo.numeric.copyWith(
-                      fontSize: tokens.typo.caption.fontSize,
-                      color: secondary,
-                    ),
-                  ),
+            if (total != null) ...[
+              SizedBox(width: tokens.space.sm),
+              Text(
+                '$total',
+                semanticsLabel: '共 $total 条评论',
+                style: tokens.typo.numeric.copyWith(
+                  fontSize: tokens.typo.caption.fontSize,
+                  color: secondary,
                 ),
               ),
+            ],
           ],
         ),
         SizedBox(height: tokens.space.xxs),
@@ -627,64 +612,65 @@ class _CommentsHeader extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: tokens.typo.caption.copyWith(
-            color: tokens.colors.textTertiary,
+            fontWeight: FontWeight.w500,
+            color: tokens.colors.textSecondary,
           ),
         ),
       ],
     );
     final control = onSort == null
         ? null
-        : DecoratedBox(
-            decoration: BoxDecoration(
-              color: tokens.colors.surface.withValues(
-                alpha: isDark ? 0.38 : 0.62,
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              sortTab(CommentSort.hot, '热门'),
+              Container(
+                width: 1,
+                height: 11,
+                margin: const EdgeInsets.only(bottom: 4),
+                color: tokens.colors.hairlineStrong,
               ),
-              borderRadius: tokens.shape.rPill,
-              border: Border.all(
-                color: isDark
-                    ? tokens.colors.hairline
-                    : tokens.colors.surface.withValues(alpha: 0.72),
-                width: 0.8,
-              ),
-            ),
-            child: Padding(
-              padding: EdgeInsets.all(tokens.space.xxs + 1),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  pillOption(CommentSort.hot, '热门'),
-                  pillOption(CommentSort.newest, '最新'),
-                ],
-              ),
-            ),
+              sortTab(CommentSort.newest, '最新'),
+            ],
           );
     final fontSize = tokens.typo.heading.fontSize ?? tokens.heights.iconMd;
     final scale = MediaQuery.textScalerOf(context).scale(fontSize) / fontSize;
-    return Padding(
-      padding: EdgeInsets.only(bottom: tokens.space.md),
-      child: control == null
-          ? labels
-          : LayoutBuilder(
-              builder: (context, constraints) {
-                if (constraints.maxWidth < _inlineWidth * scale) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      labels,
-                      SizedBox(height: tokens.space.sm),
-                      Align(alignment: Alignment.centerLeft, child: control),
-                    ],
-                  );
-                }
-                return Row(
-                  children: [
-                    Expanded(child: labels),
-                    SizedBox(width: tokens.space.md),
-                    control,
-                  ],
-                );
-              },
-            ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.only(bottom: tokens.space.sm),
+          child: control == null
+              ? labels
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    if (constraints.maxWidth < _inlineWidth * scale) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          labels,
+                          SizedBox(height: tokens.space.xs),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: control,
+                          ),
+                        ],
+                      );
+                    }
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(child: labels),
+                        SizedBox(width: tokens.space.md),
+                        control,
+                      ],
+                    );
+                  },
+                ),
+        ),
+        Divider(height: 1, color: tokens.colors.hairline),
+      ],
     );
   }
 }

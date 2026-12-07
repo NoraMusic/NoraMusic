@@ -222,89 +222,55 @@ class TrackSelectionBar extends StatelessWidget {
     final colors = tokens.colors;
     final hasSelection = selectedCount > 0;
     final isDark = tokens.brightness == Brightness.dark;
-    final cancelColor = isDark
-        ? colors.textSecondary
-        : NoraPlaylistDetailTokens.librarySelectionCancelLight;
-    final dividerColor = isDark
-        ? colors.hairlineStrong
-        : NoraPlaylistDetailTokens.librarySelectionDividerLight;
+    final radius = tokens.shape.rMd;
 
-    ButtonStyle buttonStyle(Color color) => TextButton.styleFrom(
-      foregroundColor: color,
-      disabledForegroundColor: colors.textTertiary,
-      backgroundColor: Colors.transparent,
-      disabledBackgroundColor: Colors.transparent,
-      elevation: 0,
-      side: BorderSide.none,
-      minimumSize: const Size.square(
-        NoraPlaylistDetailTokens.libraryActionSize,
-      ),
-      padding: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(borderRadius: tokens.shape.rSm),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      visualDensity: VisualDensity.standard,
-      textStyle: tokens.typo.caption.copyWith(fontWeight: FontWeight.w600),
-    );
-
-    Widget action(
-      String label, {
-      IconData? icon,
+    Widget actionPill({
+      required String label,
+      required IconData icon,
       required VoidCallback? onPressed,
-      Color? color,
+      bool danger = false,
+      bool primary = false,
     }) {
-      final text = Text(label, maxLines: 1);
-      return TextButton(
-        onPressed: onPressed,
-        style: buttonStyle(color ?? colors.textPrimary),
-        child: icon == null
-            ? text
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: tokens.space.xs,
-                children: [
-                  Icon(icon, size: tokens.heights.iconSm),
-                  text,
-                ],
-              ),
-      );
-    }
+      final enabled = onPressed != null;
+      final bg = !enabled
+          ? colors.surfaceSunken.withValues(alpha: isDark ? 0.45 : 0.65)
+          : danger
+          ? colors.dangerSubtle
+          : primary
+          ? colors.accentSubtle
+          : colors.surfaceSunken;
+      final fg = !enabled
+          ? colors.textTertiary.withValues(alpha: 0.65)
+          : danger
+          ? colors.danger
+          : primary
+          ? colors.accent
+          : colors.textPrimary;
 
-    final toolbar = OverflowBar(
-      alignment: MainAxisAlignment.spaceBetween,
-      spacing: tokens.space.xs,
-      overflowSpacing: tokens.space.xxs,
-      children: [
-        Tooltip(
-          message: allSelected ? '取消全选' : '全选',
-          excludeFromSemantics: !hasSelection,
-          child: Semantics(
-            checked: allSelected,
-            child: TextButton(
-              onPressed: onToggleAll,
-              style: buttonStyle(colors.textPrimary),
+      return Material(
+        color: bg,
+        borderRadius: tokens.shape.rPill,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onPressed,
+          child: SizedBox(
+            height: 36,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: tokens.space.xs,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  SizedBox(
-                    width: NoraPlaylistDetailTokens.trackRankWidth,
-                    child: Center(
-                      child: Icon(
-                        allSelected
-                            ? Icons.check_circle_rounded
-                            : Icons.radio_button_unchecked_rounded,
-                        size: NoraPlaylistDetailTokens.trackCheckboxIconSize,
-                        color: allSelected
-                            ? colors.accent
-                            : colors.textTertiary.withValues(alpha: 0.75),
-                      ),
-                    ),
-                  ),
+                  Icon(icon, size: 16, color: fg),
+                  const SizedBox(width: 5),
                   Flexible(
-                    child: FittedBox(
-                      alignment: AlignmentDirectional.centerStart,
-                      fit: BoxFit.scaleDown,
-                      child: Text(hasSelection ? '已选 $selectedCount 首' : '全选'),
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tokens.typo.caption.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: fg,
+                      ),
                     ),
                   ),
                 ],
@@ -312,83 +278,164 @@ class TrackSelectionBar extends StatelessWidget {
             ),
           ),
         ),
-        Wrap(
-          spacing: tokens.space.sm,
-          runSpacing: tokens.space.xxs,
-          children: [
-            if (onDownload != null || onDownloadWithContext != null)
-              Builder(
-                builder: (downloadContext) => action(
-                  downloadLabel,
-                  icon: Icons.download_rounded,
-                  onPressed: hasSelection
-                      ? () {
-                          if (onDownloadWithContext != null) {
-                            onDownloadWithContext!(downloadContext);
-                          } else {
-                            onDownload?.call();
-                          }
-                        }
-                      : null,
-                ),
-              ),
-            if (onAddToPlaylist != null)
-              action(
-                '加入歌单',
-                icon: Icons.playlist_add_rounded,
-                onPressed: hasSelection ? onAddToPlaylist : null,
-              ),
-            if (onDelete != null)
-              action(
-                '移除',
-                icon: Icons.delete_outline_rounded,
-                color: colors.danger,
-                onPressed: hasSelection ? onDelete : null,
-              ),
-            if (showCancel)
-              TextButton(
-                onPressed: onCancel,
-                style: buttonStyle(cancelColor)
-                    .copyWith(alignment: AlignmentDirectional.centerEnd),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: tokens.space.md,
-                  children: [
-                    SizedBox(
-                      height: NoraPlaylistDetailTokens
-                          .librarySelectionDividerHeight,
-                      child: VerticalDivider(
-                        width: 1,
-                        thickness: 1,
-                        color: dividerColor,
-                      ),
-                    ),
-                    const Text('取消', maxLines: 1),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      ],
-    );
+      );
+    }
 
-    const radius = NoraPlaylistDetailTokens.librarySelectionRadius;
+    final batchActions = <Widget>[
+      if (onAddToPlaylist != null)
+        Expanded(
+          child: actionPill(
+            label: '加入歌单',
+            icon: Icons.playlist_add_rounded,
+            primary: true,
+            onPressed: hasSelection ? onAddToPlaylist : null,
+          ),
+        ),
+      if (onDownload != null || onDownloadWithContext != null)
+        Expanded(
+          child: Builder(
+            builder: (downloadContext) => actionPill(
+              label: downloadLabel,
+              icon: Icons.download_rounded,
+              onPressed: hasSelection
+                  ? () {
+                      if (onDownloadWithContext != null) {
+                        onDownloadWithContext!(downloadContext);
+                      } else {
+                        onDownload?.call();
+                      }
+                    }
+                  : null,
+            ),
+          ),
+        ),
+      if (onDelete != null)
+        Expanded(
+          child: actionPill(
+            label: '移除',
+            icon: Icons.delete_outline_rounded,
+            danger: true,
+            onPressed: hasSelection ? onDelete : null,
+          ),
+        ),
+    ];
+
     return Padding(
       padding: margin,
       child: DecoratedBox(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
+          color: colors.surface.withValues(alpha: isDark ? 0.72 : 0.90),
           borderRadius: radius,
-          boxShadow: [NoraPlaylistDetailTokens.librarySelectionShadow],
+          border: Border.all(
+            color: isDark
+                ? colors.hairline
+                : colors.surface.withValues(alpha: 0.95),
+            width: 0.9,
+          ),
+          boxShadow: isDark
+              ? null
+              : const [NoraPlaylistDetailTokens.librarySelectionShadow],
         ),
-        child: Material(
-          color: colors.surface,
+        child: ClipRRect(
           borderRadius: radius,
-          clipBehavior: Clip.antiAlias,
           child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: NoraPlaylistDetailTokens.librarySelectionInset,
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Tooltip(
+                      message: allSelected ? '取消全选' : '全选',
+                      excludeFromSemantics: !hasSelection,
+                      child: Semantics(
+                        checked: allSelected,
+                        button: true,
+                        child: InkWell(
+                          onTap: onToggleAll,
+                          borderRadius: tokens.shape.rPill,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 4,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                TrackSelectionCircle(
+                                  selected: allSelected && hasSelection,
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  allSelected && hasSelection ? '取消全选' : '全选',
+                                  style: tokens.typo.caption.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: colors.textPrimary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        hasSelection ? '已选 $selectedCount 首' : '请选择歌曲',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: tokens.typo.caption.copyWith(
+                          fontWeight: hasSelection
+                              ? FontWeight.w600
+                              : FontWeight.w400,
+                          color: hasSelection
+                              ? colors.accent
+                              : colors.textTertiary,
+                        ),
+                      ),
+                    ),
+                    if (showCancel)
+                      Material(
+                        color: colors.surfaceSunken,
+                        borderRadius: tokens.shape.rPill,
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: onCancel,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 5,
+                            ),
+                            child: Text(
+                              '取消',
+                              style: tokens.typo.caption.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: colors.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                if (batchActions.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Divider(height: 1, color: colors.hairline),
+                  ),
+                  Row(
+                    children: [
+                      for (var i = 0; i < batchActions.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 8),
+                        batchActions[i],
+                      ],
+                    ],
+                  ),
+                ],
+              ],
             ),
-            child: toolbar,
           ),
         ),
       ),

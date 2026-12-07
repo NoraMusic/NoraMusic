@@ -35,7 +35,7 @@ class NoraFloatingDock extends StatelessWidget {
     this.playerBuilder,
   });
 
-  static const compactHeight = 48.0;
+  static const compactHeight = 44.0;
 
   final double progress;
   final double tabHeight;
@@ -82,18 +82,15 @@ class NoraFloatingDock extends StatelessWidget {
 
     // 无播放曲目时保持双 Tab 胶囊，仅轻微收紧高度，确保切换 Tab 始终一步直达。
     if (player == null) {
-      final barHeight = lerpDouble(tabHeight, compactHeight - 4, t)!;
-      final horizontalPad = lerpDouble(space.xs, space.xxs + 1, t)!;
+      final barHeight = lerpDouble(tabHeight, compactHeight - 2, t)!;
+      final pad = lerpDouble(3.0, 2.5, t)!;
       return SizedBox(
         height: barHeight,
         child: NoraFloatingGlass(
           enableBlur: backdropEnabled,
           height: barHeight,
           child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: horizontalPad,
-              vertical: space.xxs,
-            ),
+            padding: EdgeInsets.all(pad),
             child: _DockTabsContent(
               selectedIndex: selectedIndex,
               compactProgress: t,
@@ -147,10 +144,7 @@ class NoraFloatingDock extends StatelessWidget {
                       child: _maybeFade(
                         expandedTabsOpacity,
                         Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: space.xs,
-                            vertical: space.xxs,
-                          ),
+                          padding: const EdgeInsets.all(3),
                           child: _DockTabsContent(
                             selectedIndex: selectedIndex,
                             compactProgress: t,
@@ -345,7 +339,7 @@ class _CollapsedTabButton extends StatelessWidget {
           children: [
             Icon(
               icon,
-              size: tokens.heights.iconLg,
+              size: tokens.heights.iconMd,
               color: selected
                   ? tokens.colors.accent
                   : tokens.colors.textPrimary,
@@ -449,8 +443,8 @@ class _DockTab extends StatelessWidget {
     final label = index == 0 ? '发现' : '我的';
     final icon = index == 0 ? Icons.explore_rounded : Icons.person_rounded;
     final iconSize = lerpDouble(
-      tokens.heights.iconLg + 1,
-      tokens.heights.iconLg - 1,
+      tokens.heights.iconMd,
+      tokens.heights.iconMd - 1,
       compactProgress,
     )!;
     final iconColor = selected ? c.accent : c.textPrimary;
@@ -478,7 +472,7 @@ class _DockTab extends StatelessWidget {
               child: Center(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Column(
+                  child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -488,12 +482,13 @@ class _DockTab extends StatelessWidget {
                         color: iconColor,
                         applyTextScaling: false,
                       ),
-                      SizedBox(height: tokens.space.xxs),
+                      SizedBox(width: tokens.space.xs + tokens.space.xxs),
                       Text(
                         label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: tokens.typo.label.copyWith(
+                        style: tokens.typo.caption.copyWith(
+                          fontSize: 13.5,
                           color: selected
                               ? _readableAccent(tokens)
                               : c.textPrimary,

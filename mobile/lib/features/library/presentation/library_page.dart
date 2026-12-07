@@ -3491,6 +3491,24 @@ class _LibraryPlaylistDetailPageState
     );
   }
 
+  /// 批量将选中歌曲加入其他本地歌单，完成后退出多选模式。
+  Future<void> _addSelectedToPlaylist(
+    LibraryPlaylist playlist,
+    List<Track> tracks,
+  ) async {
+    final chosen = tracks
+        .where((track) => _selected.contains(track.key.toString()))
+        .toList(growable: false);
+    if (chosen.isEmpty) return;
+    final done = await CatalogTrackActions.choosePlaylistForTracks(
+      context,
+      ref,
+      chosen,
+      excludePlaylistId: playlist.id,
+    );
+    if (done && mounted) _cancelSelect();
+  }
+
   /// 批量移除选中歌曲：确认后从当前歌单剔除，不影响收藏与本地文件。
   Future<void> _removeSelected(LibraryPlaylist playlist) async {
     final count = _selected.length;
@@ -3606,6 +3624,9 @@ class _LibraryPlaylistDetailPageState
                           selectedCount: _selected.length,
                           allSelected: _selected.length == tracks.length,
                           onToggleAll: () => _toggleAll(tracks),
+                          onAddToPlaylist: () => unawaited(
+                            _addSelectedToPlaylist(playlist, tracks),
+                          ),
                           onDownloadWithContext: (downloadContext) => unawaited(
                             _downloadSelected(
                               tracks,

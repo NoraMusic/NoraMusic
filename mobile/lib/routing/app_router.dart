@@ -918,16 +918,12 @@ class _HomeTabShellState extends ConsumerState<_HomeTabShell> {
     double lineHeight(TextStyle style) =>
         media.textScaler.scale(style.fontSize!) * (style.height ?? 1.2);
     final tabHeight = math.max(
-      tokens.heights.navBar,
-      tokens.heights.iconLg +
-          1 +
-          space.xxs +
-          lineHeight(tokens.typo.label) +
-          space.md,
+      NoraFloatingDock.compactHeight,
+      lineHeight(tokens.typo.caption) + space.lg,
     );
     final playerHeight = math.max(
-      52.0,
-      lineHeight(tokens.typo.body) + space.lg,
+      46.0,
+      lineHeight(tokens.typo.caption) + space.lg + 6,
     );
     final dockGap = space.sm;
     final safeBottom = math.max(media.padding.bottom, media.viewPadding.bottom);

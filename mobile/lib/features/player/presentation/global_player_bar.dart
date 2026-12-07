@@ -122,16 +122,21 @@ class GlobalPlayerBar extends ConsumerWidget {
     final space = tokens.space;
     final t = (compactProgress ?? (compact ? 1.0 : 0.0)).clamp(0.0, 1.0);
     final isCompact = t >= 0.5;
-    final coverSize = shellChrome ? lerpDouble(38.0, 34.0, t)! : dimension;
-    final transportWidth = shellChrome ? lerpDouble(36.0, 30.0, t)! : 40.0;
-    final transportHeight = shellChrome ? lerpDouble(38.0, 36.0, t)! : 40.0;
+    const coverInset = 1.5;
+    final resolvedBarHeight = glassHeight ?? lerpDouble(46.0, 44.0, t)!;
+    final coverSize = shellChrome
+        ? (resolvedBarHeight - coverInset * 2).clamp(32.0, 56.0)
+        : dimension;
+    final progressHorizontalInset = resolvedBarHeight / 2;
+    final transportWidth = shellChrome ? lerpDouble(34.0, 28.0, t)! : 40.0;
+    final transportHeight = shellChrome ? lerpDouble(36.0, 34.0, t)! : 40.0;
     final artistHeightFactor = (1.0 - t * 1.8).clamp(0.0, 1.0);
     final artistOpacity = (1.0 - t * 2.2).clamp(0.0, 1.0);
     final playIconSize = shellChrome
-        ? lerpDouble(tokens.heights.iconLg + 2, tokens.heights.iconLg, t)!
+        ? lerpDouble(tokens.heights.iconLg, tokens.heights.iconMd + 2, t)!
         : 26.0;
     final nextIconSize = shellChrome
-        ? lerpDouble(tokens.heights.iconLg, tokens.heights.iconMd + 2, t)!
+        ? lerpDouble(tokens.heights.iconMd + 2, tokens.heights.iconMd, t)!
         : 23.0;
 
     final content = GestureDetector(
@@ -156,12 +161,12 @@ class GlobalPlayerBar extends ConsumerWidget {
           Padding(
             padding: shellChrome
                 ? EdgeInsetsDirectional.fromSTEB(
-                    lerpDouble(7.0, 4.0, t)!,
+                    coverInset,
                     0,
-                    lerpDouble(space.sm + 2, 4.0, t)!,
+                    lerpDouble(space.sm, 4.0, t)!,
                     0,
                   )
-                : const EdgeInsets.fromLTRB(7, 6, 10, 6),
+                : const EdgeInsets.fromLTRB(coverInset, coverInset, 10, coverInset),
             child: Row(
               children: [
                 _MiniPlayerArtwork(
@@ -272,21 +277,9 @@ class GlobalPlayerBar extends ConsumerWidget {
                       : AnimatedSwitcher(
                           duration: !animate
                               ? Duration.zero
-                              : const Duration(milliseconds: 150),
+                              : const Duration(milliseconds: 120),
                           transitionBuilder: (child, animation) =>
-                              FadeTransition(
-                                opacity: animation,
-                                child: ScaleTransition(
-                                  scale: Tween<double>(begin: 0.82, end: 1.0)
-                                      .animate(
-                                        CurvedAnimation(
-                                          parent: animation,
-                                          curve: Curves.easeOutCubic,
-                                        ),
-                                      ),
-                                  child: child,
-                                ),
-                              ),
+                              FadeTransition(opacity: animation, child: child),
                           child: shellChrome && !state.isPlaying
                               ? NoraFloatingPlayIcon(
                                   key: const ValueKey(false),
@@ -323,23 +316,27 @@ class GlobalPlayerBar extends ConsumerWidget {
               ],
             ),
           ),
-          // 播放条底部内侧 2px 细播放进度条
-          const Positioned(
-            left: 18,
-            right: 18,
+          // 播放条底部内侧 2px 细播放进度条（沿底部直线段铺开，不与左半圆封面冲突）
+          Positioned(
+            left: progressHorizontalInset,
+            right: progressHorizontalInset,
             bottom: 0,
             height: 2,
-            child: IgnorePointer(child: _MiniLinearProgressBar()),
+            child: const IgnorePointer(child: _MiniLinearProgressBar()),
           ),
         ],
       ),
     );
+    final clippedContent = ClipRRect(
+      borderRadius: tokens.shape.rPill,
+      child: content,
+    );
     if (shellChrome) {
       return NoraFloatingGlass(
         enableBlur: NoraFloatingGlass.blurEnabledOf(context),
-        interactiveTouch: animate,
+        interactiveTouch: false,
         height: glassHeight,
-        child: content,
+        child: clippedContent,
       );
     }
     return Align(
@@ -348,13 +345,13 @@ class GlobalPlayerBar extends ConsumerWidget {
       child: NoraLiquidGlassSurface(
         intensity: GlassIntensity.medium,
         isPill: true,
-        interactiveTouch: animate,
+        interactiveTouch: false,
         floatingShadow: true,
         width: barWidth,
-        constraints: const BoxConstraints(minHeight: 54),
+        constraints: const BoxConstraints(minHeight: 46),
         padding: EdgeInsets.zero,
         tint: noraFloatingCapsuleTint(tokens),
-        child: content,
+        child: clippedContent,
       ),
     );
   }
@@ -372,44 +369,12 @@ class _MiniPlayerArtwork extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = NoraTokens.of(context);
-    final outerDimension = dimension + 4;
-    final ringDimension = dimension + 3;
     return SizedBox.square(
-      dimension: outerDimension,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          NoraHero(
-            tag: 'nora-active-player-artwork',
-            borderRadius: BorderRadius.circular(999),
-            child: ClipOval(child: cover),
-          ),
-          IgnorePointer(
-            child: SizedBox.square(
-              dimension: ringDimension,
-              child: RepaintBoundary(
-                child: Consumer(
-                  builder: (context, ref, _) {
-                    final (seconds, duration) = noraIsVisible(context, ref)
-                        ? ref.watch(_miniProgress)
-                        : ref.read(_miniProgress);
-                    return CircularProgressIndicator(
-                      value: _miniProgressRatio(seconds, duration),
-                      strokeWidth:
-                          tokens.components.miniPlayer.orbProgressThickness,
-                      strokeCap: StrokeCap.round,
-                      backgroundColor: tokens.brightness == Brightness.dark
-                          ? Colors.white.withValues(alpha: 0.12)
-                          : Colors.black.withValues(alpha: 0.07),
-                      color: tokens.colors.accent,
-                    );
-                  },
-                ),
-              ),
-            ),
-          ),
-        ],
+      dimension: dimension,
+      child: NoraHero(
+        tag: 'nora-active-player-artwork',
+        borderRadius: BorderRadius.circular(999),
+        child: ClipOval(child: cover),
       ),
     );
   }

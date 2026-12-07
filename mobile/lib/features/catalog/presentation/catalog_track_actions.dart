@@ -309,6 +309,57 @@ class CatalogTrackActions extends ConsumerWidget {
     );
   }
 
+  /// 弹出底部歌单选择面板，将多首歌曲批量加入目标歌单并持久化。返回是否成功选择了歌单。
+  static Future<bool> choosePlaylistForTracks(
+    BuildContext context,
+    WidgetRef ref,
+    List<Track> tracks, {
+    String? excludePlaylistId,
+  }) async {
+    if (tracks.isEmpty) return false;
+    final notifier = ref.read(libraryProvider.notifier);
+    final persistence = ref.read(libraryPersistenceProvider);
+    final selected = await showNoraSheet<LibraryPlaylist>(
+      context,
+      child: PlaylistPickerContent(
+        track: tracks.first,
+        tracks: tracks,
+        excludePlaylistId: excludePlaylistId,
+        onSelected: (playlist) => Navigator.of(context).pop(playlist),
+      ),
+    );
+    if (!context.mounted || selected == null) return false;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    var addedCount = 0;
+    for (final track in tracks) {
+      if (notifier.addTrack(selected.id, track)) addedCount++;
+    }
+    try {
+      await persistence.flush().timeout(const Duration(seconds: 10));
+    } catch (_) {
+      messenger?.showSnackBar(
+        const SnackBar(content: Text('歌单保存超时，请在音乐库重试保存')),
+      );
+      return true;
+    }
+    if (persistence.error.value != null) {
+      messenger?.showSnackBar(
+        SnackBar(content: Text(persistence.error.value!)),
+      );
+      return true;
+    }
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(
+          addedCount > 0
+              ? '已将 $addedCount 首歌曲加入「${selected.title}」'
+              : '所选歌曲均已在「${selected.title}」中',
+        ),
+      ),
+    );
+    return true;
+  }
+
   /// 将歌曲加入目标歌单并等待持久化，统一展示结果或错误提示。
   static Future<void> persistTrackToPlaylist({
     required LibraryNotifier notifier,
@@ -398,9 +449,13 @@ class PlaylistPickerContent extends ConsumerWidget {
     super.key,
     required this.track,
     required this.onSelected,
+    this.tracks,
+    this.excludePlaylistId,
   });
 
   final Track track;
+  final List<Track>? tracks;
+  final String? excludePlaylistId;
   final ValueChanged<LibraryPlaylist> onSelected;
 
   static const _coverSize = 48.0;
@@ -411,11 +466,20 @@ class PlaylistPickerContent extends ConsumerWidget {
     final isDark = tokens.brightness == Brightness.dark;
     // 监听音乐库变化，确保歌单增删或封面更新时及时同步。
     ref.watch(libraryProvider);
-    final playlists = ref.read(libraryProvider.notifier).playlists;
+    final allPlaylists = ref.read(libraryProvider.notifier).playlists;
+    final playlists = excludePlaylistId == null
+        ? allPlaylists
+        : allPlaylists
+            .where((item) => item.id != excludePlaylistId)
+            .toList(growable: false);
+    final batch = tracks;
+    final isBatch = batch != null && batch.length > 1;
     final trackArtist = track.artists.map((artist) => artist.name).join(' / ');
-    final trackSummary = trackArtist.isNotEmpty
-        ? '${track.title} · $trackArtist'
-        : track.title;
+    final trackSummary = isBatch
+        ? '已选 ${batch.length} 首歌曲'
+        : (trackArtist.isNotEmpty
+              ? '${track.title} · $trackArtist'
+              : track.title);
     final horizontalPad = tokens.space.md + tokens.space.xxs;
     final dividerIndent = horizontalPad + _coverSize + tokens.space.md;
 
@@ -464,7 +528,9 @@ class PlaylistPickerContent extends ConsumerWidget {
                 ),
                 SizedBox(height: tokens.space.sm),
                 Text(
-                  '还没有本地歌单，请先创建一个。',
+                  excludePlaylistId != null && allPlaylists.isNotEmpty
+                      ? '没有其他可加入的本地歌单。'
+                      : '还没有本地歌单，请先创建一个。',
                   textAlign: TextAlign.center,
                   style: tokens.typo.caption.copyWith(
                     color: tokens.colors.textSecondary,
@@ -504,9 +570,15 @@ class PlaylistPickerContent extends ConsumerWidget {
                       playlist: playlists[i],
                       coverSize: _coverSize,
                       horizontalPadding: horizontalPad,
-                      alreadyAdded: playlists[i].tracks.any(
-                        (item) => item.key == track.key,
-                      ),
+                      alreadyAdded: isBatch
+                          ? batch.every(
+                              (t) => playlists[i].tracks.any(
+                                (item) => item.key == t.key,
+                              ),
+                            )
+                          : playlists[i].tracks.any(
+                              (item) => item.key == track.key,
+                            ),
                       onTap: () => onSelected(playlists[i]),
                     ),
                   ],

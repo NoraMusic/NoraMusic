@@ -1,13 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:noramusic/designsystem/nora_buttons.dart';
-import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 
-/// 导航与交互设置页。
-/// 开关与字号写 [settingsProvider](会话内持久)。
+/// 导航与交互设置页：紧凑分组卡片，承载首页左右滑动与全局字号。
 class NavSettingsPage extends ConsumerWidget {
   /// 创建导航与交互设置页。
   const NavSettingsPage({super.key, this.backFallback = '/settings'});
@@ -25,55 +22,50 @@ class NavSettingsPage extends ConsumerWidget {
     return SubPageScaffold(
       title: '导航与交互',
       backFallback: backFallback,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SectionTitle('交互'),
-          SizedBox(height: t.space.sm),
-          PanelCard(
-            padding: EdgeInsets.symmetric(
-              horizontal: t.space.lg,
-              vertical: t.space.xs,
-            ),
-            child: ToggleRow(
+      child: PanelCard(
+        hoverable: false,
+        padding: EdgeInsets.zero,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ToggleRow(
               title: '首页左右滑动',
               value: settings.homeSwipe,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 10,
+              ),
               onChanged: notifier.setHomeSwipe,
             ),
-          ),
-          SizedBox(height: t.space.lg),
-          const SectionTitle('全局字号'),
-          SizedBox(height: t.space.sm),
-          PanelCard(
-            padding: EdgeInsets.all(t.space.md),
-            child: Row(
-              children: [
-                for (final (index, option) in const [
-                  (0.92, '小'),
-                  (1.0, '标准'),
-                  (1.08, '大'),
-                ].indexed) ...[
-                  if (index > 0) SizedBox(width: t.space.sm),
+            Divider(
+              height: 1,
+              indent: 16,
+              endIndent: 16,
+              color: t.colors.hairline,
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Row(
+                children: [
                   Expanded(
-                    child: NoraGlassPillButton(
-                      label: option.$2,
-                      selected: selectedScale == option.$1,
-                      fullWidth: true,
-                      lite: true,
-                      enableBlur: false,
-                      height: 38,
-                      padding: EdgeInsets.zero,
-                      textStyle: t.typo.caption.copyWith(
-                        fontWeight: FontWeight.w600,
+                    child: Text(
+                      '全局字号',
+                      style: t.typo.body.copyWith(
+                        fontWeight: FontWeight.w500,
+                        color: t.colors.textPrimary,
                       ),
-                      onTap: () => notifier.setFontScale(option.$1),
                     ),
                   ),
+                  const SizedBox(width: 12),
+                  _CompactFontScaleSegment(
+                    selected: selectedScale,
+                    onChanged: notifier.setFontScale,
+                  ),
                 ],
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -87,5 +79,80 @@ class NavSettingsPage extends ConsumerWidget {
     if (fontScale < 1.0) return 0.92;
     if (fontScale > 1.0) return 1.08;
     return 1.0;
+  }
+}
+
+/// 紧凑三档字号分段胶囊（小 / 标准 / 大），高度 32px，单行右对齐。
+class _CompactFontScaleSegment extends StatelessWidget {
+  const _CompactFontScaleSegment({
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final double selected;
+  final ValueChanged<double> onChanged;
+
+  static const _options = [(0.92, '小'), (1.0, '标准'), (1.08, '大')];
+
+  @override
+  Widget build(BuildContext context) {
+    final t = NoraTokens.of(context);
+    final isDark = t.brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: t.colors.surfaceSunken,
+        borderRadius: t.shape.rPill,
+        border: Border.all(color: t.colors.hairline, width: 0.8),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(3),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (value, label) in _options)
+              Semantics(
+                button: true,
+                selected: selected == value,
+                label: label,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: selected == value ? null : () => onChanged(value),
+                  child: AnimatedContainer(
+                    duration: MotionDurations.resolve(
+                      context,
+                      MotionDurations.micro,
+                      reduced: Duration.zero,
+                    ),
+                    curve: Curves.easeOutCubic,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: selected == value
+                          ? t.colors.accent.withValues(
+                              alpha: isDark ? 0.86 : 0.92,
+                            )
+                          : Colors.transparent,
+                      borderRadius: t.shape.rPill,
+                    ),
+                    child: Text(
+                      label,
+                      style: t.typo.caption.copyWith(
+                        fontWeight: selected == value
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                        color: selected == value
+                            ? t.colors.textOnAccent
+                            : t.colors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 }

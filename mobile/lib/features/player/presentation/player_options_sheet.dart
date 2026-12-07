@@ -372,11 +372,9 @@ class _PlayerOptionsSheetState extends State<_PlayerOptionsSheet> {
     final glass = tokens.glass;
     final isDark = tokens.brightness == Brightness.dark;
     final effectsEnabled = NoraGlassEffectsScope.enabledOf(context);
-    final tint = tokens.colors.canvasElevated.withValues(
-      alpha: effectsEnabled
-          ? (isDark ? glass.lightOpacityDark : glass.lightOpacityLight)
-          : 1.0,
-    );
+    final baseAlpha = effectsEnabled
+        ? (isDark ? glass.lightOpacityDark : glass.lightOpacityLight)
+        : 1.0;
     final media = MediaQuery.of(context);
     final view = View.of(context);
     final topInset = math.max(
@@ -550,15 +548,8 @@ class _PlayerOptionsSheetState extends State<_PlayerOptionsSheet> {
           child: BackdropFilter(
             enabled: effectsEnabled,
             filter: _blur,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: tint,
-                borderRadius: _borderRadius,
-                border: Border.all(
-                  color: tokens.colors.hairlineStrong,
-                  width: glass.borderWidth,
-                ),
-              ),
+            child: AnimatedBuilder(
+              animation: route._paneProgress,
               child: RepaintBoundary(
                 child: ScrollConfiguration(
                   behavior: ScrollConfiguration.of(context)
@@ -566,6 +557,31 @@ class _PlayerOptionsSheetState extends State<_PlayerOptionsSheet> {
                   child: body,
                 ),
               ),
+              builder: (context, child) {
+                final commentsProgress =
+                    route._paneProgress.value > 0 &&
+                        route._targetPane == PlayerOptionsPane.comments
+                    ? route._paneProgress.value
+                    : 0.0;
+                final resolvedAlpha = ui.lerpDouble(
+                  baseAlpha,
+                  math.max(baseAlpha, isDark ? 0.92 : 0.94),
+                  commentsProgress,
+                )!;
+                return DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: tokens.colors.canvasElevated.withValues(
+                      alpha: resolvedAlpha,
+                    ),
+                    borderRadius: _borderRadius,
+                    border: Border.all(
+                      color: tokens.colors.hairlineStrong,
+                      width: glass.borderWidth,
+                    ),
+                  ),
+                  child: child,
+                );
+              },
             ),
           ),
         ),
