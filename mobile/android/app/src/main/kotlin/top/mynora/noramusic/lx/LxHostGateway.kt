@@ -408,6 +408,7 @@ internal class LxHostGateway(
       }
       LxProtocol.EVENT_CRASH -> handleBinderDeath()
       LxProtocol.EVENT_LOG -> forwardLog(data.getString(LxProtocol.KEY_SCRIPT_ID), gen, requestId, payload)
+      LxProtocol.EVENT_UPDATE_ALERT -> forwardUpdateAlert(data.getString(LxProtocol.KEY_SCRIPT_ID), gen, payload)
       else -> Unit
     }
   }
@@ -419,6 +420,17 @@ internal class LxHostGateway(
         runtimeGeneration = gen,
         eventType = LxProtocol.EVENT_LOG,
         requestId = requestId,
+        payloadJson = payload,
+      ),
+    )
+  }
+
+  private fun forwardUpdateAlert(id: String?, gen: Long, payload: String?) {
+    eventSink(
+      LxRuntimeEventDto(
+        scriptId = id.orEmpty(),
+        runtimeGeneration = gen,
+        eventType = LxProtocol.EVENT_UPDATE_ALERT,
         payloadJson = payload,
       ),
     )

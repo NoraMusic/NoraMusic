@@ -387,7 +387,16 @@ internal class LxRuntimeService : Service() {
   }
 
   private fun hostUpdateAlert() = JSCallFunction { args ->
-    sendLog("info", "updateAlert: ${str(args, 0)}")
+    val (payload, truncated) = LxProtocol.capEventPayload(str(args, 0))
+    sendEvent(
+      LxProtocol.EVENT_UPDATE_ALERT,
+      LxProtocol.bundleOf(
+        LxProtocol.KEY_SCRIPT_ID to scriptId,
+        LxProtocol.KEY_GENERATION to generation,
+        LxProtocol.KEY_PAYLOAD to payload,
+        LxProtocol.KEY_TRUNCATED to truncated,
+      ),
+    )
     null
   }
 

@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show lerpDouble;
+import 'dart:ui' show FontFeature, lerpDouble;
 
 import 'package:flutter/material.dart';
 import 'package:noramusic/designsystem/animations/nora_hero.dart';
@@ -26,6 +26,7 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/domain/models/lyrics.dart';
 import 'package:noramusic/domain/models/track.dart';
 import 'package:noramusic/features/player/domain/playback_queue_item.dart';
+import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/library/presentation/library_page.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/player/presentation/player_artwork.dart';
@@ -1333,201 +1334,104 @@ class _PlayerMoreSheetState extends ConsumerState<_PlayerMoreSheet> {
                 track: player.catalogTrack!,
                 catalogTrack: player.catalogTrack,
               ));
-    final content = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          header: true,
-          namesRoute: true,
-          child: Text(
-            '播放选项',
-            style: tokens.typo.heading.copyWith(
-              fontWeight: FontWeight.w700,
-              color: tokens.colors.textPrimary,
-            ),
+    final trackTitle = sheetTrack?.track.title;
+    final trackArtist = sheetTrack?.track.artists
+        .map((artist) => artist.name)
+        .join(' / ');
+    final trackSummary = (trackTitle != null && trackTitle.isNotEmpty)
+        ? (trackArtist != null && trackArtist.isNotEmpty
+              ? '$trackTitle · $trackArtist'
+              : trackTitle)
+        : null;
+    final downloadableTrack = switch (player.catalogTrack) {
+      final track? when canDownloadTrack(track) => track,
+      _ => null,
+    };
+    final sleepStatusText = options.minutes == null
+        ? '已关闭'
+        : '剩余 ${options.remaining.inMinutes}:${(options.remaining.inSeconds % 60).toString().padLeft(2, '0')}';
+    final rateLabel = rate == 2.0 ? '2.0x' : '${rate}x';
+    final cardPad = tokens.space.md + tokens.space.xxs;
+
+    final settingRows = <Widget>[
+      if (isIOS)
+        _OptionsActionRow(
+          icon: Icons.airplay_rounded,
+          title: 'AirPlay',
+          horizontalPadding: cardPad,
+          trailing: SizedBox.square(
+            dimension: kMinInteractiveDimension,
+            // UIKit 视图单独合成，弹窗覆盖期间将其移出渲染树。
+            child: _openingAction || ModalRoute.isCurrentOf(context) == false
+                ? null
+                : const UiKitView(viewType: 'noramusic/ios_airplay'),
           ),
         ),
-        SizedBox(height: tokens.space.lg),
-        Text(
-          '睡眠定时',
-          style: tokens.typo.caption.copyWith(
-            fontWeight: FontWeight.w700,
-            color: tokens.colors.textSecondary,
-          ),
+      _OptionsActionRow(
+        icon: Icons.tune_rounded,
+        title: '音效',
+        horizontalPadding: cardPad,
+        showChevron: true,
+        onTap: () => _openPage('/player/effects'),
+      ),
+      _OptionsActionRow(
+        icon: Icons.directions_car_outlined,
+        title: '驾驶模式',
+        horizontalPadding: cardPad,
+        showChevron: true,
+        onTap: () => _openPage('/drive-mode'),
+      ),
+      if (!isIOS)
+        _OptionsActionRow(
+          icon: Icons.cast_rounded,
+          title: '投屏播放',
+          horizontalPadding: cardPad,
+          showChevron: true,
+          enabled: player.catalogTrack != null,
+          onTap: player.catalogTrack == null
+              ? null
+              : () => _activeMenu?.showPane(
+                  PlayerOptionsPane.cast,
+                  const PlayerCastSheet(),
+                ),
         ),
-        SizedBox(height: tokens.space.sm + 2),
-        Wrap(
-          spacing: tokens.space.sm,
-          runSpacing: tokens.space.sm,
-          children: [
-            for (final minutes in <int?>[null, 15, 30, 45, 60])
-              _RateChip(
-                label: minutes == null ? '关闭' : '$minutes 分钟',
-                active: options.minutes == minutes,
-                onTap: () => controller.setSleep(minutes),
-              ),
-            _RateChip(
-              label: '自定义',
-              active:
-                  options.minutes != null &&
-                  ![15, 30, 45, 60].contains(options.minutes),
-              onTap: () async {
-                final minutes = await showDialog<int>(
-                  context: context,
-                  builder: (_) => const _CustomSleepDialog(),
-                );
-                if (context.mounted && minutes != null) {
-                  controller.setSleep(minutes);
-                }
-              },
-            ),
-          ],
-        ),
-        if (options.minutes != null)
-          Padding(
-            padding: EdgeInsets.only(top: tokens.space.sm),
-            child: Text(
-              '剩余 ${options.remaining.inMinutes}:${(options.remaining.inSeconds % 60).toString().padLeft(2, '0')}',
-              style: tokens.typo.caption.copyWith(
-                color: tokens.colors.textSecondary,
-              ),
-            ),
-          ),
-        SizedBox(height: tokens.space.lg + 2),
-        Text(
-          '倍速播放',
-          style: tokens.typo.caption.copyWith(
-            fontWeight: FontWeight.w700,
-            color: tokens.colors.textSecondary,
-          ),
-        ),
-        SizedBox(height: tokens.space.sm + 2),
-        Wrap(
-          spacing: tokens.space.sm,
-          runSpacing: tokens.space.sm,
-          children: [
-            for (final r in _rateOptions)
-              _RateChip(
-                label: r == 2.0 ? '2.0x' : '${r}x',
-                active: rate == r,
-                onTap: options.changingSpeed
-                    ? null
-                    : () => controller.setSpeed(r),
-              ),
-          ],
-        ),
-        SizedBox(height: tokens.space.lg),
-        if (options.error != null) ...[
-          Text(options.error!, style: TextStyle(color: tokens.colors.danger)),
-          if (options.error!.startsWith('定时'))
-            TextButton(
-              onPressed: controller.retryPause,
-              child: const Text('重试暂停'),
-            ),
-        ],
-        SizedBox(height: tokens.space.lg + tokens.space.xs),
-        ListTile(
-          leading: const Icon(Icons.chat_bubble_outline_rounded),
-          title: const Text('评论'),
+    ];
+
+    final quickActions = <Widget>[
+      Expanded(
+        child: _QuickActionTile(
+          icon: Icons.chat_bubble_outline_rounded,
+          label: '评论',
           enabled: sheetTrack != null,
           onTap: sheetTrack == null ? null : () => _openComments(sheetTrack),
         ),
-        Divider(
-          height: 1,
-          indent: 52,
-          endIndent: 16,
-          color: tokens.colors.hairline,
-        ),
-        if (isIOS) ...[
-          ListTile(
-            leading: const Icon(Icons.speaker_group_outlined),
-            title: const Text('AirPlay'),
-            trailing: SizedBox.square(
-              dimension: kMinInteractiveDimension,
-              // UIKit 视图单独合成，弹窗覆盖期间将其移出渲染树。
-              child: _openingAction || ModalRoute.isCurrentOf(context) == false
-                  ? null
-                  : const UiKitView(viewType: 'noramusic/ios_airplay'),
-            ),
-          ),
-          Divider(
-            height: 1,
-            indent: 52,
-            endIndent: 16,
-            color: tokens.colors.hairline,
-          ),
-        ],
-        ListTile(
-          leading: const Icon(Icons.equalizer_rounded),
-          title: const Text('音效'),
-          onTap: () => _openPage('/player/effects'),
-        ),
-        Divider(
-          height: 1,
-          indent: 52,
-          endIndent: 16,
-          color: tokens.colors.hairline,
-        ),
-        ListTile(
-          leading: const Icon(Icons.time_to_leave),
-          title: const Text('驾驶模式'),
-          onTap: () => _openPage('/drive-mode'),
-        ),
-        if (!isIOS) ...[
-          Divider(
-            height: 1,
-            indent: 52,
-            endIndent: 16,
-            color: tokens.colors.hairline,
-          ),
-          ListTile(
-            leading: const Icon(Icons.cast),
-            title: const Text('投屏播放'),
-            enabled: player.catalogTrack != null,
-            onTap: () => _activeMenu?.showPane(
-              PlayerOptionsPane.cast,
-              const PlayerCastSheet(),
-            ),
-          ),
-        ],
-        Divider(
-          height: 1,
-          indent: 52,
-          endIndent: 16,
-          color: tokens.colors.hairline,
-        ),
-        ListTile(
-          leading: const Icon(Icons.favorite_border),
-          title: const Text('加入歌单'),
+      ),
+      SizedBox(width: tokens.space.sm),
+      Expanded(
+        child: _QuickActionTile(
+          icon: Icons.playlist_add_rounded,
+          label: '加入歌单',
           enabled: player.catalogTrack != null,
           onTap: player.catalogTrack == null
               ? null
               : () => _openPlaylist(player.catalogTrack!),
         ),
-        if (player.catalogTrack case final track?
-            when canDownloadTrack(track)) ...[
-          Divider(
-            height: 1,
-            indent: 52,
-            endIndent: 16,
-            color: tokens.colors.hairline,
+      ),
+      if (downloadableTrack != null) ...[
+        SizedBox(width: tokens.space.sm),
+        Expanded(
+          child: _QuickActionTile(
+            icon: Icons.download_rounded,
+            label: '下载',
+            onTap: () => _openDownload(downloadableTrack),
           ),
-          ListTile(
-            leading: const Icon(Icons.download_outlined),
-            title: const Text('下载'),
-            onTap: () => _openDownload(track),
-          ),
-        ],
-        Divider(
-          height: 1,
-          indent: 52,
-          endIndent: 16,
-          color: tokens.colors.hairline,
         ),
-        ListTile(
-          leading: const Icon(Icons.info_outline),
-          title: const Text('歌曲信息'),
+      ],
+      SizedBox(width: tokens.space.sm),
+      Expanded(
+        child: _QuickActionTile(
+          icon: Icons.info_outline_rounded,
+          label: '歌曲信息',
           onTap: () {
             final track = player.currentTrack;
             if (track == null) {
@@ -1536,6 +1440,189 @@ class _PlayerMoreSheetState extends ConsumerState<_PlayerMoreSheet> {
             }
             _openPage('/song/${Uri.encodeComponent(track.id)}/info');
           },
+        ),
+      ),
+    ];
+
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Semantics(
+              header: true,
+              namesRoute: true,
+              child: Text(
+                '播放选项',
+                style: tokens.typo.heading.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: tokens.colors.textPrimary,
+                ),
+              ),
+            ),
+            if (trackSummary != null) ...[
+              SizedBox(width: tokens.space.md),
+              Expanded(
+                child: Text(
+                  trackSummary,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: tokens.typo.caption.copyWith(
+                    color: tokens.colors.textTertiary,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+        SizedBox(height: tokens.space.lg),
+        Row(children: quickActions),
+        SizedBox(height: tokens.space.md),
+        _OptionsSectionCard(
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: cardPad),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: cardPad),
+                  child: Row(
+                    children: [
+                      Text(
+                        '睡眠定时',
+                        style: tokens.typo.caption.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: tokens.colors.textSecondary,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        sleepStatusText,
+                        style: tokens.typo.caption.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: options.minutes == null
+                              ? tokens.colors.textTertiary
+                              : tokens.colors.accent,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(height: tokens.space.sm),
+                _FadingChipStrip(
+                  horizontalPadding: cardPad,
+                  children: [
+                    for (final minutes in <int?>[null, 15, 30, 45, 60])
+                      _RateChip(
+                        label: minutes == null ? '关闭' : '$minutes 分钟',
+                        active: options.minutes == minutes,
+                        onTap: () => controller.setSleep(minutes),
+                      ),
+                    _RateChip(
+                      label: '自定义',
+                      active:
+                          options.minutes != null &&
+                          ![15, 30, 45, 60].contains(options.minutes),
+                      onTap: () async {
+                        final minutes = await showDialog<int>(
+                          context: context,
+                          builder: (_) => const _CustomSleepDialog(),
+                        );
+                        if (context.mounted && minutes != null) {
+                          controller.setSleep(minutes);
+                        }
+                      },
+                    ),
+                  ],
+                ),
+                Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: cardPad,
+                    vertical: tokens.space.sm + tokens.space.xxs,
+                  ),
+                  child: Divider(height: 1, color: tokens.colors.hairline),
+                ),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: cardPad),
+                  child: Row(
+                    children: [
+                      Text(
+                        '倍速播放',
+                        style: tokens.typo.caption.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: tokens.colors.textSecondary,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        rateLabel,
+                        style: tokens.typo.caption.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: tokens.colors.accent,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(height: tokens.space.sm),
+                _FadingChipStrip(
+                  horizontalPadding: cardPad,
+                  children: [
+                    for (final r in _rateOptions)
+                      _RateChip(
+                        label: r == 2.0 ? '2.0x' : '${r}x',
+                        active: rate == r,
+                        onTap: options.changingSpeed
+                            ? null
+                            : () => controller.setSpeed(r),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (options.error != null) ...[
+          SizedBox(height: tokens.space.sm),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  options.error!,
+                  style: tokens.typo.caption.copyWith(
+                    color: tokens.colors.danger,
+                  ),
+                ),
+              ),
+              if (options.error!.startsWith('定时'))
+                TextButton(
+                  onPressed: controller.retryPause,
+                  child: const Text('重试暂停'),
+                ),
+            ],
+          ),
+        ],
+        SizedBox(height: tokens.space.md),
+        _OptionsSectionCard(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < settingRows.length; i++) ...[
+                if (i > 0)
+                  Divider(
+                    height: 1,
+                    indent: cardPad + tokens.heights.iconMd + tokens.space.md,
+                    endIndent: cardPad,
+                    color: tokens.colors.hairline,
+                  ),
+                settingRows[i],
+              ],
+            ],
+          ),
         ),
       ],
     );
@@ -1566,14 +1653,34 @@ class _PlayerMoreSheetState extends ConsumerState<_PlayerMoreSheet> {
     }
   }
 
-  Future<void> _openPlaylist(Track track) => _openOverlay(
-    () => CatalogTrackActions.choosePlaylist(
-      context,
-      ref,
-      track,
-      fromPlayerOptions: true,
-    ),
-  );
+  void _openPlaylist(Track track) {
+    final menu = _activeMenu;
+    if (menu == null) return;
+    final rootContext = Navigator.of(context, rootNavigator: true).context;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final notifier = container.read(libraryProvider.notifier);
+    final persistence = container.read(libraryPersistenceProvider);
+    final messenger = ScaffoldMessenger.maybeOf(rootContext);
+    menu.showPane(
+      PlayerOptionsPane.playlist,
+      PlaylistPickerContent(
+        track: track,
+        onSelected: (playlist) {
+          if (!menu.isCurrent || !rootContext.mounted) return;
+          menu.dismiss();
+          unawaited(
+            CatalogTrackActions.persistTrackToPlaylist(
+              notifier: notifier,
+              persistence: persistence,
+              playlist: playlist,
+              track: track,
+              messenger: messenger,
+            ),
+          );
+        },
+      ),
+    );
+  }
 
   /// 选择下载音质后创建下载任务并 toast 提示,成功后关闭弹层。
   void _openDownload(Track track) {
@@ -1612,6 +1719,301 @@ class _PlayerMoreSheetState extends ConsumerState<_PlayerMoreSheet> {
   }
 }
 
+/// 播放选项表中的轻半透明分组卡片。
+class _OptionsSectionCard extends StatelessWidget {
+  const _OptionsSectionCard({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraTokens.of(context);
+    final isDark = tokens.brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: tokens.colors.surface.withValues(alpha: isDark ? 0.42 : 0.68),
+        borderRadius: tokens.shape.rMd,
+        border: Border.all(
+          color: isDark
+              ? tokens.colors.hairline
+              : tokens.colors.surface.withValues(alpha: 0.72),
+          width: 0.8,
+        ),
+      ),
+      child: ClipRRect(borderRadius: tokens.shape.rMd, child: child),
+    );
+  }
+}
+
+/// 播放选项顶部的快捷操作宫格卡片（评论、加入歌单、下载、歌曲信息）。
+class _QuickActionTile extends StatelessWidget {
+  const _QuickActionTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.enabled = true,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraTokens.of(context);
+    final isDark = tokens.brightness == Brightness.dark;
+    final active = enabled && onTap != null;
+    final fgColor = active
+        ? tokens.colors.textPrimary
+        : tokens.colors.textTertiary;
+    final iconColor = active
+        ? tokens.colors.textPrimary.withValues(alpha: 0.86)
+        : tokens.colors.textTertiary;
+
+    return Semantics(
+      button: true,
+      enabled: active,
+      label: label,
+      child: NoraButtonScale(
+        enabled: active,
+        pressScale: 0.96,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: tokens.colors.surface.withValues(
+              alpha: isDark ? 0.42 : 0.68,
+            ),
+            borderRadius: tokens.shape.rMd,
+            border: Border.all(
+              color: isDark
+                  ? tokens.colors.hairline
+                  : tokens.colors.surface.withValues(alpha: 0.72),
+              width: 0.8,
+            ),
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: tokens.shape.rMd,
+              onTap: active ? onTap : null,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: tokens.heights.touchTarget + tokens.space.lg,
+                ),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: tokens.space.xs,
+                    vertical: tokens.space.md,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(icon, size: tokens.heights.iconMd, color: iconColor),
+                      SizedBox(height: tokens.space.xs + tokens.space.xxs),
+                      Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: tokens.typo.caption.copyWith(
+                          fontWeight: FontWeight.w500,
+                          color: fgColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 播放选项分组卡片中的标准设置行。
+class _OptionsActionRow extends StatelessWidget {
+  const _OptionsActionRow({
+    required this.icon,
+    required this.title,
+    required this.horizontalPadding,
+    this.trailing,
+    this.showChevron = false,
+    this.enabled = true,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final double horizontalPadding;
+  final Widget? trailing;
+  final bool showChevron;
+  final bool enabled;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraTokens.of(context);
+    final active = enabled && (onTap != null || trailing != null);
+    final fgColor = active
+        ? tokens.colors.textPrimary
+        : tokens.colors.textTertiary;
+    final iconColor = active
+        ? tokens.colors.textPrimary.withValues(alpha: 0.86)
+        : tokens.colors.textTertiary;
+
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: tokens.heights.rowCompact - 4),
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: horizontalPadding,
+              vertical: tokens.space.sm,
+            ),
+            child: Row(
+              children: [
+                Icon(icon, size: tokens.heights.iconMd, color: iconColor),
+                SizedBox(width: tokens.space.md),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: tokens.typo.body.copyWith(
+                      fontWeight: FontWeight.w500,
+                      color: fgColor,
+                    ),
+                  ),
+                ),
+                if (trailing != null)
+                  trailing!
+                else if (showChevron)
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: tokens.heights.iconMd,
+                    color: tokens.colors.textTertiary,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 带动态左右渐隐边缘的横向胶囊条，避免滚动边界与选中光晕被生硬裁切。
+class _FadingChipStrip extends StatefulWidget {
+  const _FadingChipStrip({
+    required this.horizontalPadding,
+    required this.children,
+  });
+
+  final double horizontalPadding;
+  final List<Widget> children;
+
+  @override
+  State<_FadingChipStrip> createState() => _FadingChipStripState();
+}
+
+class _FadingChipStripState extends State<_FadingChipStrip> {
+  static const _fadeDistance = 24.0;
+  final _scrollController = ScrollController();
+  double _leftFade = 0.0;
+  double _rightFade = 0.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_updateFades);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _updateFades());
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_updateFades);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _updateFades() {
+    if (!mounted || !_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    final nextLeft = pos.maxScrollExtent <= 0.5
+        ? 0.0
+        : (pos.pixels / _fadeDistance).clamp(0.0, 1.0);
+    final nextRight = pos.maxScrollExtent <= 0.5
+        ? 0.0
+        : ((pos.maxScrollExtent - pos.pixels) / _fadeDistance).clamp(0.0, 1.0);
+    if ((nextLeft - _leftFade).abs() > 0.01 ||
+        (nextRight - _rightFade).abs() > 0.01) {
+      setState(() {
+        _leftFade = nextLeft;
+        _rightFade = nextRight;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraTokens.of(context);
+    final strip = NotificationListener<ScrollMetricsNotification>(
+      onNotification: (_) {
+        _updateFades();
+        return false;
+      },
+      child: SingleChildScrollView(
+        controller: _scrollController,
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        padding: EdgeInsets.symmetric(
+          horizontal: widget.horizontalPadding,
+          vertical: tokens.space.xs,
+        ),
+        child: Row(
+          children: [
+            for (var i = 0; i < widget.children.length; i++) ...[
+              if (i > 0) SizedBox(width: tokens.space.sm),
+              widget.children[i],
+            ],
+          ],
+        ),
+      ),
+    );
+
+    if (_leftFade <= 0.0 && _rightFade <= 0.0) {
+      return strip;
+    }
+
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (bounds) {
+        final width = bounds.width;
+        if (width <= 0) {
+          return const LinearGradient(
+            colors: [Colors.black, Colors.black],
+          ).createShader(bounds);
+        }
+        final stop = (_fadeDistance / width).clamp(0.02, 0.25);
+        return LinearGradient(
+          colors: [
+            Colors.black.withValues(alpha: 1.0 - _leftFade),
+            Colors.black,
+            Colors.black,
+            Colors.black.withValues(alpha: 1.0 - _rightFade),
+          ],
+          stops: [0.0, stop, 1.0 - stop, 1.0],
+        ).createShader(bounds);
+      },
+      child: strip,
+    );
+  }
+}
+
 /// 播放选项表中的胶囊选项按钮(睡眠定时/倍速共用)。
 class _RateChip extends StatelessWidget {
   /// 创建胶囊选项按钮;[onTap] 为 null 表示禁用。
@@ -1637,9 +2039,9 @@ class _RateChip extends StatelessWidget {
       selected: active,
       lite: true,
       enableBlur: false,
+      height: 36,
       padding: EdgeInsets.symmetric(
-        horizontal: tokens.space.md + 2,
-        vertical: tokens.space.sm,
+        horizontal: tokens.space.md + tokens.space.xxs,
       ),
       textStyle: tokens.typo.caption.copyWith(fontWeight: FontWeight.w600),
       onTap: onTap,

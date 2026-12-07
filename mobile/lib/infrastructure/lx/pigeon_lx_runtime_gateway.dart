@@ -276,7 +276,7 @@ final class PigeonLxRuntimeGateway
     }
   }
 
-  /// 仅识别 crash / log 两类事件；其余类型返回 null 由调用方丢弃。
+  /// 识别 crash / log / updateAlert 三类事件；其余类型返回 null 由调用方丢弃。
   RuntimeEvent? _toDomainEvent(LxRuntimeEventDto dto) {
     final scriptId = _tryScriptId(dto.scriptId);
     if (scriptId == null) return null;
@@ -293,8 +293,47 @@ final class PigeonLxRuntimeGateway
           runtimeGeneration: dto.runtimeGeneration,
           message: dto.payloadJson ?? '',
         );
+      case RuntimeProtocol.eventUpdateAlert:
+        return _parseUpdateAlert(
+          scriptId: scriptId,
+          runtimeGeneration: dto.runtimeGeneration,
+          payloadJson: dto.payloadJson,
+        );
       default:
         return null;
+    }
+  }
+
+  RuntimeUpdateAlertEvent? _parseUpdateAlert({
+    required SourceScriptId scriptId,
+    required int runtimeGeneration,
+    required String? payloadJson,
+  }) {
+    final raw = payloadJson?.trim();
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      final log = (decoded['log'] ?? decoded['updateMsg'] ?? '')
+          .toString()
+          .trim();
+      final rawUrl = (decoded['updateUrl'] ?? '').toString().trim();
+      final parsedUrl = rawUrl.isEmpty ? null : Uri.tryParse(rawUrl);
+      final updateUrl =
+          parsedUrl != null &&
+              parsedUrl.scheme == 'https' &&
+              parsedUrl.host.isNotEmpty
+          ? parsedUrl.toString()
+          : null;
+      if (log.isEmpty && updateUrl == null) return null;
+      return RuntimeUpdateAlertEvent(
+        scriptId: scriptId,
+        runtimeGeneration: runtimeGeneration,
+        log: log,
+        updateUrl: updateUrl,
+      );
+    } on FormatException {
+      return null;
     }
   }
 

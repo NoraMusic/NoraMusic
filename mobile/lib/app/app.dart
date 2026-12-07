@@ -29,6 +29,9 @@ import 'package:noramusic/features/library/application/library_persistence.dart'
 import 'package:noramusic/features/settings/presentation/permission_onboarding.dart';
 import 'package:noramusic/features/settings/application/appearance_controller.dart';
 import 'package:noramusic/features/agent/presentation/agent_overlay.dart';
+import 'package:noramusic/features/sources/application/source_manager_providers.dart';
+import 'package:noramusic/features/sources/application/source_manager_state.dart';
+import 'package:noramusic/features/sources/presentation/source_update_dialog.dart';
 
 /// 按需创建 [AppContainer] 的工厂类型，便于根组件与测试替换依赖容器。
 typedef AppContainerFactory = AppContainer Function();
@@ -320,6 +323,7 @@ class _UpdatePromptHostState extends ConsumerState<_UpdatePromptHost>
   DateTime? _lastCheckedAt;
   bool _startupFinished = false;
   bool _promptActive = false;
+  bool _sourceUpdateActive = false;
 
   /// 注册生命周期监听，并在首帧后启动开机提示流程。
   @override
@@ -499,9 +503,44 @@ class _UpdatePromptHostState extends ConsumerState<_UpdatePromptHost>
     }
   }
 
-  /// 宿主本身不渲染内容，直接返回子树。
+  /// 音源脚本上报新版本时自动弹出升级提示，避免与其它弹窗重入。
+  Future<void> _showSourceUpdate(SourceUpdateNotice notice) async {
+    if (_sourceUpdateActive) return;
+    _sourceUpdateActive = true;
+    try {
+      final navigatorContext = await _navigatorContext();
+      if (!mounted || navigatorContext == null || !navigatorContext.mounted) {
+        return;
+      }
+      await showSourceUpdateDialog(
+        context: navigatorContext,
+        ref: ref,
+        notice: notice,
+      );
+    } finally {
+      _sourceUpdateActive = false;
+    }
+  }
+
+  /// 宿主本身不渲染内容，监听激活音源的升级提示并直接返回子树。
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) {
+    ref.listen<SourceUpdateNotice?>(
+      sourceManagerProvider.select((state) => state.pendingUpdatePrompt),
+      (previous, next) {
+        if (next == null) return;
+        if (previous?.scriptId == next.scriptId &&
+            previous?.log == next.log &&
+            previous?.updateUrl == next.updateUrl) {
+          return;
+        }
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) unawaited(_showSourceUpdate(next));
+        });
+      },
+    );
+    return widget.child;
+  }
 }
 
 /// debug 模式下用 Overlay 承载应用内容，让 Logarte 调试控制台可以悬浮在最上层。

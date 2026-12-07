@@ -44,6 +44,8 @@ final class NoraLxRuntime {
   private var timeout: DispatchWorkItem?
   private var pendingReply: Reply?
   private var timers: [String: DispatchWorkItem] = [:]
+  private var operationHttpIds: Set<String> = []
+  private var operationTimerIds: Set<String> = []
 
   private init(messenger: FlutterBinaryMessenger, preload: URL) {
     self.preload = preload
@@ -201,17 +203,37 @@ final class NoraLxRuntime {
     pendingReply = nil
     timeout?.cancel()
     timeout = nil
-    for timer in timers.values { timer.cancel() }
-    timers.removeAll()
-    http.cancelAll()
-    if operation.requestId == nil, case .failure = result { destroyInterpreter() }
-    if let vm {
-      _ = evaluate(vm, "__nm_clear_pending()", milliseconds: 50)
+    if operation.requestId == nil {
+      if case .failure = result {
+        cancelAllPending()
+        destroyInterpreter()
+      }
+    } else {
+      for id in operationTimerIds {
+        timers.removeValue(forKey: id)?.cancel()
+      }
+      operationTimerIds.removeAll()
+      for id in operationHttpIds {
+        http.cancel(id: id)
+      }
+      operationHttpIds.removeAll()
     }
     operation.reply(result)
   }
 
+  private func cancelAllPending() {
+    for timer in timers.values { timer.cancel() }
+    timers.removeAll()
+    operationTimerIds.removeAll()
+    operationHttpIds.removeAll()
+    http.cancelAll()
+    if let vm {
+      _ = evaluate(vm, "__nm_clear_pending()", milliseconds: 50)
+    }
+  }
+
   private func reset() {
+    cancelAllPending()
     destroyInterpreter()
     finish(.failure(.cancelled))
   }
@@ -268,6 +290,15 @@ final class NoraLxRuntime {
     if let json = Self.json(arguments) { run("\(name)(...\(json))") }
   }
 
+  private func invokeBackground(_ name: String, _ arguments: [Any]) {
+    guard let vm, let json = Self.json(arguments) else { return }
+    if operation != nil {
+      run("\(name)(...\(json))")
+    } else {
+      _ = evaluate(vm, "\(name)(...\(json))", milliseconds: 1_000)
+    }
+  }
+
   private static let callHost: NoraQJSHostCall = { host, method, args, failed in
     guard let host, let method, let args, let failed else { return nil }
     let runtime = Unmanaged<NoraLxRuntime>.fromOpaque(host).takeUnretainedValue()
@@ -285,20 +316,47 @@ final class NoraLxRuntime {
   }
 
   private func handle(_ method: String, _ values: [Any]) throws -> String? {
-    guard let operation else { return nil }
     func string(_ index: Int) throws -> String {
       guard values.indices.contains(index), let value = values[index] as? String else {
         throw Failure.invalidScript
       }
       return value
     }
+    if method == "update_alert" {
+      guard let activeScriptId = scriptId else { return nil }
+      let payload = try string(0)
+      guard payload.utf8.count <= 64 * 1024 else { return nil }
+      let event = LxRuntimeEventDto(
+        scriptId: activeScriptId, runtimeGeneration: generation, eventType: "updateAlert",
+        payloadJson: payload)
+      Task { @MainActor [events] in try? await events.runtimeEvent(event: event) }
+      return nil
+    }
+    if method == "console" {
+      // Script messages can contain credentials from its endpoints.
+      return nil
+    }
+    if method == "http_cancel" {
+      let id = try string(0)
+      operationHttpIds.remove(id)
+      http.cancel(id: id)
+      return nil
+    }
+    if method == "timer_cancel" {
+      let id = try string(0)
+      operationTimerIds.remove(id)
+      timers.removeValue(forKey: id)?.cancel()
+      return nil
+    }
     switch method {
     case "send_inited":
+      guard let operation else { return nil }
       let result = try string(0)
       if operation.requestId == nil, pendingReply == nil, result.utf8.count <= 256 * 1024 {
         pendingReply = .success(result)
       }
     case "dispatch_done", "dispatch_failed":
+      guard let operation else { return nil }
       guard try string(0) == operation.requestId, pendingReply == nil else { return nil }
       let envelope = try string(1)
       if method == "dispatch_done", envelope.utf8.count <= 256 * 1024 {
@@ -313,29 +371,42 @@ final class NoraLxRuntime {
       guard timers.count < 64, timers[id] == nil, values.count == 2,
         let delay = values[1] as? Double, delay.isFinite
       else { throw Failure.invalidScript }
+      let capturedGen = generation
+      let scopedOperationId = operation?.requestId != nil ? operation?.id : nil
+      if scopedOperationId != nil { operationTimerIds.insert(id) }
       let fire = DispatchWorkItem { [weak self] in
-        guard let self, self.operation?.id == operation.id,
+        guard let self, self.vm != nil, self.generation == capturedGen,
           self.timers.removeValue(forKey: id) != nil
         else { return }
-        self.invoke("__nm_timer_fire", [id])
+        self.operationTimerIds.remove(id)
+        if let scopedOperationId {
+          guard self.operation?.id == scopedOperationId else { return }
+          self.invoke("__nm_timer_fire", [id])
+        } else {
+          self.invokeBackground("__nm_timer_fire", [id])
+        }
       }
       timers[id] = fire
-      let wait = min(max(0, delay), Double(remainingMillis))
+      let maxWait = scopedOperationId != nil ? Double(remainingMillis) : 15_000
+      let wait = min(max(0, delay), maxWait)
       queue.asyncAfter(deadline: .now() + .milliseconds(Int(wait)), execute: fire)
-    case "timer_cancel":
-      timers.removeValue(forKey: try string(0))?.cancel()
     case "http_request":
       let id = try string(0)
-      http.request(id: id, url: try string(1), options: try string(2), remaining: remainingMillis) {
+      let capturedGen = generation
+      let scopedOperationId = operation?.requestId != nil ? operation?.id : nil
+      if scopedOperationId != nil { operationHttpIds.insert(id) }
+      let budget = scopedOperationId != nil ? remainingMillis : 15_000
+      http.request(id: id, url: try string(1), options: try string(2), remaining: budget) {
         [weak self] arguments in
-        guard let self, self.operation?.id == operation.id else { return }
-        self.invoke("__nm_http_done", [id] + arguments)
+        guard let self, self.vm != nil, self.generation == capturedGen else { return }
+        self.operationHttpIds.remove(id)
+        if let scopedOperationId {
+          guard self.operation?.id == scopedOperationId else { return }
+          self.invoke("__nm_http_done", [id] + arguments)
+        } else {
+          self.invokeBackground("__nm_http_done", [id] + arguments)
+        }
       }
-    case "http_cancel":
-      http.cancel(id: try string(0))
-    case "console", "update_alert":
-      // Script messages can contain credentials from its endpoints.
-      break
     default:
       return try NoraLxCrypto.call(method, values: values)
     }

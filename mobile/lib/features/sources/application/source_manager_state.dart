@@ -1,7 +1,42 @@
 import 'package:noramusic/domain/models/active_source_state.dart';
 import 'package:noramusic/domain/models/app_error.dart';
+import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/source_record.dart';
 import 'package:noramusic/domain/services/source_importer.dart';
+
+/// 音源脚本检测到新版本后的提示信息。
+final class SourceUpdateNotice {
+  const SourceUpdateNotice({
+    required this.scriptId,
+    required this.scriptName,
+    required this.currentVersion,
+    required this.log,
+    this.updateUrl,
+    this.dismissed = false,
+  });
+
+  final SourceScriptId scriptId;
+  final String scriptName;
+  final String currentVersion;
+  final String log;
+  final String? updateUrl;
+  final bool dismissed;
+
+  SourceUpdateNotice copyWith({
+    String? scriptName,
+    String? currentVersion,
+    String? log,
+    String? updateUrl,
+    bool? dismissed,
+  }) => SourceUpdateNotice(
+    scriptId: scriptId,
+    scriptName: scriptName ?? this.scriptName,
+    currentVersion: currentVersion ?? this.currentVersion,
+    log: log ?? this.log,
+    updateUrl: updateUrl ?? this.updateUrl,
+    dismissed: dismissed ?? this.dismissed,
+  );
+}
 
 /// 音源管理页的可见状态。
 ///
@@ -19,6 +54,7 @@ final class SourceManagerState {
     this.importError,
     this.handshakeDiagnostics = const [],
     this.resolvingCount = 0,
+    this.updateNotices = const {},
   });
 
   /// 数据库中的音源记录投影列表。
@@ -43,6 +79,18 @@ final class SourceManagerState {
   /// 当前在途的宿主解析数量，供 UI 显示忙闲。
   final int resolvingCount;
 
+  /// 各自定义源检测到的新版本提示（按脚本 ID 索引）。
+  final Map<SourceScriptId, SourceUpdateNotice> updateNotices;
+
+  /// 当前激活源尚未被忽略的新版本提示，用于触发弹窗提醒。
+  SourceUpdateNotice? get pendingUpdatePrompt {
+    final id = active.scriptId;
+    if (id == null) return null;
+    final notice = updateNotices[id];
+    if (notice == null || notice.dismissed) return null;
+    return notice;
+  }
+
   /// 当前音源是否已完成握手、可发起解析。
   bool get isReady => active.isReady;
   /// 是否处于激活 / 切换 / 自动恢复等过渡态。
@@ -60,6 +108,7 @@ final class SourceManagerState {
     bool clearImportError = false,
     List<String>? handshakeDiagnostics,
     int? resolvingCount,
+    Map<SourceScriptId, SourceUpdateNotice>? updateNotices,
   }) => SourceManagerState(
     records: records ?? this.records,
     active: active ?? this.active,
@@ -72,5 +121,6 @@ final class SourceManagerState {
     handshakeDiagnostics:
         handshakeDiagnostics ?? this.handshakeDiagnostics,
     resolvingCount: resolvingCount ?? this.resolvingCount,
+    updateNotices: updateNotices ?? this.updateNotices,
   );
 }

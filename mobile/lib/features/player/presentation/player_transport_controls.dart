@@ -141,10 +141,6 @@ class PlayerTransportControls extends StatelessWidget {
     final canSeek = enabled && !isLoading;
     final glassButtonSize = layout.glassButtonSize;
     final foreground = playerControlForeground(tokens, darkBackdrop);
-    final accent = tokens.colors.accent;
-    final onAccent = glassButtonSize == null
-        ? tokens.colors.textOnAccent
-        : Colors.white;
     final modeLabel = switch (mode) {
       PlaybackMode.sequence => '顺序播放',
       PlaybackMode.listLoop => '列表循环',
@@ -211,33 +207,32 @@ class PlayerTransportControls extends StatelessWidget {
 
     final playLabel = isLoading ? '正在加载音频' : (isPlaying ? '暂停' : '播放');
     final togglePlay = canSeek ? onTogglePlay : null;
+    final playIconColor = glassButtonSize == null
+        ? foreground.withValues(alpha: togglePlay == null ? 0.30 : 0.92)
+        : Colors.white;
+    final playIconSize = glassButtonSize == null
+        ? math.min(layout.playButtonSize * 0.68, player.playIconSize * 1.5)
+        : player.playIconSize;
     final playIcon = isLoading
         ? SizedBox.square(
-            dimension: player.playIconSize - tokens.space.xs,
-            child: CircularProgressIndicator(strokeWidth: 2.5, color: onAccent),
+            dimension: glassButtonSize == null
+                ? player.playIconSize
+                : player.playIconSize - tokens.space.xs,
+            child: CircularProgressIndicator(
+              strokeWidth: 2.5,
+              color: playIconColor,
+            ),
           )
         : Icon(
             isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-            size: player.playIconSize,
-            color: onAccent,
+            size: playIconSize,
+            color: playIconColor,
           );
     final playButton = glassButtonSize == null
         ? PlayerControlButton(
             tooltip: playLabel,
             size: layout.playButtonSize,
-            foreground: onAccent,
-            fill: enabled ? accent : tokens.colors.textSecondary,
-            shadows: canSeek
-                ? [
-                    BoxShadow(
-                      color: accent.withValues(
-                        alpha: player.playButtonShadowOpacity,
-                      ),
-                      blurRadius: player.playButtonShadowBlur,
-                      offset: Offset(0, player.playButtonShadowOffsetY),
-                    ),
-                  ]
-                : null,
+            foreground: foreground,
             onPressed: togglePlay,
             icon: playIcon,
           )

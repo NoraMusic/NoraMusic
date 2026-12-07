@@ -217,6 +217,23 @@ final class RuntimeLogEvent extends RuntimeEvent {
   final String message;
 }
 
+/// 音源脚本上报的新版本提示事件（对应 LX 协议 `updateAlert`）。
+final class RuntimeUpdateAlertEvent extends RuntimeEvent {
+  /// 携带更新日志与可选 HTTPS 更新链接。
+  const RuntimeUpdateAlertEvent({
+    required super.scriptId,
+    required super.runtimeGeneration,
+    required this.log,
+    this.updateUrl,
+  });
+
+  /// 更新说明文本（来自脚本 `log` / `updateMsg`）。
+  final String log;
+
+  /// 可选的 HTTPS 更新下载地址（非合法 HTTPS 地址将被忽略）。
+  final String? updateUrl;
+}
+
 /// LX 对外协议常量。`lx.version` 与 App 版本无关。
 abstract final class RuntimeProtocol {
   static const String protocolVersion = '2.0.0';

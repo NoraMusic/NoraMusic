@@ -55,6 +55,7 @@ internal object LxProtocol {
   const val EVENT_ERROR = "error"
   const val EVENT_CRASH = "crash"
   const val EVENT_LOG = "log"
+  const val EVENT_UPDATE_ALERT = "updateAlert"
 
   /** 设计文档 13：事件帧上限 256 KiB。 */
   const val MAX_EVENT_FRAME_BYTES = 256 * 1024

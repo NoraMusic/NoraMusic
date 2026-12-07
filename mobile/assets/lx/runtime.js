@@ -123,6 +123,10 @@
       return Promise.resolve();
     },
     send: function (name, payload) {
+      if (name === 'updateAlert') {
+        global.__nm_update_alert(json(payload || {}));
+        return Promise.resolve();
+      }
       if (name !== 'inited') fail('unsupported send: ' + name);
       if (initedSent) fail('inited already sent');
       initedSent = true;

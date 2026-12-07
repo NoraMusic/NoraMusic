@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:noramusic/domain/models/active_source_state.dart';
 import 'package:noramusic/domain/models/app_error.dart';
 import 'package:noramusic/domain/models/runtime_bridge.dart';
@@ -37,6 +39,8 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     required this.fileStore,
     this.loadSelection,
     this.saveSelection,
+    this.loadDismissedUpdates,
+    this.saveDismissedUpdates,
     this.handshakeParser = const SourceHandshakeParser(),
     this.serializeResolutions = false,
     SourceDiagnosticsService? diagnostics,
@@ -54,6 +58,8 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
   final ScriptFileStore fileStore;
   final Future<Map<String, dynamic>?> Function()? loadSelection;
   final Future<void> Function(Map<String, dynamic>)? saveSelection;
+  final Future<Map<String, dynamic>?> Function()? loadDismissedUpdates;
+  final Future<void> Function(Map<String, dynamic>)? saveDismissedUpdates;
   final SourceHandshakeParser handshakeParser;
   final bool serializeResolutions;
   final MonotonicClock clock;
@@ -74,6 +80,7 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
   ActiveSourceState? _recoveryFrom;
   int _sourceIntent = 0;
   int? _recoveryIntent;
+  final Map<String, String> _dismissedUpdates = {};
 
   /// 当前可见状态快照。
   SourceManagerState get state => _state;
@@ -115,6 +122,19 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
         const Duration(seconds: 10),
       );
       if (_disposed) return;
+      final savedDismissed = await loadDismissedUpdates?.call().timeout(
+        const Duration(seconds: 10),
+      );
+      if (_disposed) return;
+      _dismissedUpdates.clear();
+      if (savedDismissed != null) {
+        for (final entry in savedDismissed.entries) {
+          final value = entry.value;
+          if (value is String && value.isNotEmpty) {
+            _dismissedUpdates[entry.key] = value;
+          }
+        }
+      }
       final oldRecords = await recordStore.loadAll().timeout(
         const Duration(seconds: 10),
       );
@@ -335,11 +355,18 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
       );
       diagnostics.record('脚本替换', '替换完成', scriptId: replacement.id.value);
       final records = await recordStore.loadAll();
+      final nextNotices = Map<SourceScriptId, SourceUpdateNotice>.of(
+        _state.updateNotices,
+      )..remove(conflict.id);
+      if (_dismissedUpdates.remove(conflict.id.value) != null) {
+        unawaited(_persistDismissedUpdates());
+      }
       _emit(
         _state.copyWith(
           records: records,
           busy: false,
           clearPendingReplacement: true,
+          updateNotices: Map.unmodifiable(nextNotices),
         ),
       );
     } catch (e) {
@@ -387,7 +414,19 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
       await recordStore.delete(record.id);
       await fileStore.delete(record.scriptFileName);
       final records = await recordStore.loadAll();
-      _emit(_state.copyWith(records: records, busy: false));
+      final nextNotices = Map<SourceScriptId, SourceUpdateNotice>.of(
+        _state.updateNotices,
+      )..remove(record.id);
+      if (_dismissedUpdates.remove(record.id.value) != null) {
+        unawaited(_persistDismissedUpdates());
+      }
+      _emit(
+        _state.copyWith(
+          records: records,
+          busy: false,
+          updateNotices: Map.unmodifiable(nextNotices),
+        ),
+      );
     } catch (e) {
       _emit(
         _state.copyWith(busy: false, importError: _toAppError(e, '删除音源失败')),
@@ -943,10 +982,45 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     }
   }
 
+  /// 将指定音源的升级弹窗标记为已忽略；卡片仍保留「有新版本」入口供随时查看。
+  /// [persist] 为 true 时持久化本次更新指纹，下次打开软件不再重复弹窗提醒。
+  void dismissUpdateNotice(SourceScriptId scriptId, {bool persist = true}) {
+    final existing = _state.updateNotices[scriptId];
+    if (existing == null) return;
+    if (persist) {
+      final fingerprint = _updateFingerprint(
+        log: existing.log,
+        updateUrl: existing.updateUrl,
+      );
+      if (_dismissedUpdates[scriptId.value] != fingerprint) {
+        _dismissedUpdates[scriptId.value] = fingerprint;
+        unawaited(_persistDismissedUpdates());
+      }
+    }
+    if (existing.dismissed) return;
+    final nextNotices = Map<SourceScriptId, SourceUpdateNotice>.of(
+      _state.updateNotices,
+    )..[scriptId] = existing.copyWith(dismissed: true);
+    _emit(_state.copyWith(updateNotices: Map.unmodifiable(nextNotices)));
+  }
+
+  String _updateFingerprint({required String log, String? updateUrl}) =>
+      sha256.convert(utf8.encode('$log\n${updateUrl ?? ''}')).toString();
+
+  Future<void> _persistDismissedUpdates() async {
+    try {
+      await saveDismissedUpdates?.call(
+        Map<String, dynamic>.of(_dismissedUpdates),
+      );
+    } catch (_) {
+      // 忽略持久化失败，不影响当前会话状态。
+    }
+  }
+
   // ---- 原生事件 ----
 
   /// 处理原生事件：崩溃事件触发恢复流程；脚本日志按前缀分级后
-  /// 写入诊断，且只接收当前脚本与代次的日志，避免串台。
+  /// 写入诊断；更新提示写入状态供 UI 展示，均只接收当前脚本与代次避免串台。
   void _onRuntimeEvent(RuntimeEvent event) {
     if (_disposed) return;
     switch (event) {
@@ -981,6 +1055,47 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
           scriptId: scriptId.value,
           generation: runtimeGeneration,
         );
+      case RuntimeUpdateAlertEvent(
+        :final scriptId,
+        :final runtimeGeneration,
+        :final log,
+        :final updateUrl,
+      ):
+        if (scriptId != _state.active.scriptId ||
+            runtimeGeneration != _state.active.runtimeGeneration ||
+            _state.active.phase == ActiveSourcePhase.idle) {
+          return;
+        }
+        final record = _state.records
+            .where((item) => item.id == scriptId)
+            .firstOrNull;
+        final existing = _state.updateNotices[scriptId];
+        final fingerprint = _updateFingerprint(log: log, updateUrl: updateUrl);
+        final alreadyDismissed =
+            _dismissedUpdates[scriptId.value] == fingerprint ||
+            (existing != null &&
+                existing.dismissed &&
+                existing.log == log &&
+                existing.updateUrl == updateUrl);
+        final notice = SourceUpdateNotice(
+          scriptId: scriptId,
+          scriptName: record?.displayName ?? '当前音源',
+          currentVersion: record?.scriptVersion ?? SourceRecord.unknownScriptVersion,
+          log: log,
+          updateUrl: updateUrl,
+          dismissed: alreadyDismissed,
+        );
+        final nextNotices = Map<SourceScriptId, SourceUpdateNotice>.of(
+          _state.updateNotices,
+        )..[scriptId] = notice;
+        diagnostics.record(
+          '音源更新',
+          '检测到音源新版本',
+          details: log,
+          scriptId: scriptId.value,
+          generation: runtimeGeneration,
+        );
+        _emit(_state.copyWith(updateNotices: Map.unmodifiable(nextNotices)));
       default:
         break;
     }

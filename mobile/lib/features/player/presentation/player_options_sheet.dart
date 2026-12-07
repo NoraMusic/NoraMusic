@@ -11,7 +11,8 @@ import 'package:noramusic/theme/tokens/theme_tokens.dart';
 enum PlayerOptionsPane {
   comments(0.72),
   cast(0.31),
-  download(null);
+  download(null),
+  playlist(null);
 
   const PlayerOptionsPane(this.heightFactor);
   final double? heightFactor;
@@ -317,6 +318,7 @@ class _PlayerOptionsSheetState extends State<_PlayerOptionsSheet> {
   }) {
     final isComments = pane == PlayerOptionsPane.comments;
     final isDownload = pane == PlayerOptionsPane.download;
+    final isPlaylist = pane == PlayerOptionsPane.playlist;
     final body = isComments
         ? content
         : SingleChildScrollView(
@@ -352,7 +354,7 @@ class _PlayerOptionsSheetState extends State<_PlayerOptionsSheet> {
                 (isComments
                     ? NoraSheetTokens.standard.handleHeight
                     : _paneHandleHeight) +
-                (isDownload ? 14 : _paneHandleGap),
+                (isDownload || isPlaylist ? 14 : _paneHandleGap),
             tokens.space.pageH,
             bottomInset > 0 ? bottomInset + 12.0 : 20.0,
           ),

@@ -17,6 +17,7 @@ import 'package:noramusic/domain/services/source_importer.dart';
 import 'package:noramusic/features/sources/application/source_manager_providers.dart';
 import 'package:noramusic/features/sources/application/source_manager_state.dart';
 import 'package:noramusic/features/sources/presentation/source_diagnostics_page.dart';
+import 'package:noramusic/features/sources/presentation/source_update_dialog.dart';
 import 'package:noramusic/features/player/presentation/player_notifier.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
@@ -410,9 +411,17 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                             state: state,
                             enabled: _isActiveRecord(record, state),
                             busy: state.busy,
+                            updateNotice: state.updateNotices[record.id],
                             onToggle: (value) => _toggleRecord(record, value),
                             onRetry: () => _retry(record),
                             onLog: () => _showLog(record),
+                            onUpdate: state.updateNotices[record.id] == null
+                                ? null
+                                : () => showSourceUpdateDialog(
+                                    context: context,
+                                    ref: ref,
+                                    notice: state.updateNotices[record.id]!,
+                                  ),
                             onDelete: () => _delete(record),
                           ),
                         ),
@@ -565,9 +574,11 @@ class _CustomSourceCard extends StatelessWidget {
     required this.state,
     required this.enabled,
     required this.busy,
+    this.updateNotice,
     required this.onToggle,
     required this.onRetry,
     required this.onLog,
+    this.onUpdate,
     required this.onDelete,
   });
 
@@ -575,9 +586,11 @@ class _CustomSourceCard extends StatelessWidget {
   final SourceManagerState state;
   final bool enabled;
   final bool busy;
+  final SourceUpdateNotice? updateNotice;
   final ValueChanged<bool> onToggle;
   final VoidCallback onRetry;
   final VoidCallback onLog;
+  final VoidCallback? onUpdate;
   final VoidCallback onDelete;
 
   @override
@@ -650,6 +663,11 @@ class _CustomSourceCard extends StatelessWidget {
                             label: '已激活',
                             color: tokens.colors.textPrimary,
                           ),
+                        if (updateNotice != null)
+                          _SourceBadge(
+                            label: '有新版本',
+                            color: tokens.colors.accent,
+                          ),
                       ],
                     ),
                     const SizedBox(height: 3),
@@ -721,6 +739,13 @@ class _CustomSourceCard extends StatelessWidget {
                 icon: Icons.article_outlined,
                 onPressed: onLog,
               ),
+              if (updateNotice != null)
+                _SourceAction(
+                  label: '升级',
+                  icon: Icons.system_update_alt_rounded,
+                  color: tokens.colors.accent,
+                  onPressed: busy ? null : onUpdate,
+                ),
               if (failed)
                 _SourceAction(
                   label: '重试',

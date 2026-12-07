@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:noramusic/core/platform/app_platform.dart';
+import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/features/library/application/track_download_service.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/glass/glass_card.dart';
@@ -281,7 +281,7 @@ class CatalogTrackActions extends ConsumerWidget {
     );
   }
 
-  /// 弹出本地歌单选择框，加入后 flush 持久化；超时或持久化报错时提示但不崩溃。
+  /// 弹出底部歌单选择面板，加入后 flush 持久化；超时或持久化报错时提示但不崩溃。
   static Future<void> choosePlaylist(
     BuildContext context,
     WidgetRef ref,
@@ -289,137 +289,51 @@ class CatalogTrackActions extends ConsumerWidget {
     bool fromPlayerOptions = false,
   }) async {
     final notifier = ref.read(libraryProvider.notifier);
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    Widget buildDialog(BuildContext dialogContext) {
-      return NoraGlassDialog(
-        title: const Text('加入歌单'),
-        // iOS 叠在播放选项的模糊面板上时，使用轻量毛玻璃避免折射条带。
-        lite: fromPlayerOptions && isIOS,
-        content: notifier.playlists.isEmpty
-            ? const Text('还没有本地歌单，请先创建一个。')
-            : SizedBox(
-                width: double.maxFinite,
-                child: ListView(
-                  shrinkWrap: true,
-                  children: [
-                    for (final playlist in notifier.playlists)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: GlassCard(
-                          intensity: GlassIntensity.light,
-                          enableBlur: false,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 11,
-                          ),
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: () => Navigator.pop(dialogContext, playlist),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.queue_music_rounded,
-                                size: 20,
-                                color: tokens.colors.accent,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      playlist.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w600,
-                                        color: tokens.colors.textPrimary,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      '${playlist.tracks.length} 首',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: tokens.colors.textSecondary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Icon(
-                                Icons.chevron_right_rounded,
-                                size: 18,
-                                color: tokens.colors.textTertiary,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(notifier.playlists.isEmpty ? '知道了' : '取消'),
-          ),
-        ],
-      );
-    }
-
-    final themes = fromPlayerOptions
-        ? InheritedTheme.capture(
-            from: context,
-            to: Navigator.of(context, rootNavigator: true).context,
-          )
-        : null;
-    ModalRoute<LibraryPlaylist>? dialogRoute;
-    final selected = fromPlayerOptions
-        ? await showNoraDialog<LibraryPlaylist>(
-            context: context,
-            initialScale: 0.88,
-            animationStyle: MediaQuery.disableAnimationsOf(context)
-                ? AnimationStyle.noAnimation
-                : const AnimationStyle(
-                    duration: MotionDurations.playerPlaylistDialog,
-                    curve: Curves.easeOutBack,
-                    reverseCurve: Curves.easeOutCubic,
-                  ),
-            builder: (dialogContext) {
-              dialogRoute ??= ModalRoute.of<LibraryPlaylist>(dialogContext);
-              return themes!.wrap(SafeArea(child: buildDialog(dialogContext)));
-            },
-          )
-        : await showDialog<LibraryPlaylist>(
-            context: context,
-            barrierColor: noraGlassBarrierColor(tokens),
-            builder: buildDialog,
-          );
-    await dialogRoute?.completed;
-    if (!context.mounted || selected == null) return;
-    final added = notifier.addTrack(selected.id, track);
     final persistence = ref.read(libraryPersistenceProvider);
+    final selected = await showNoraSheet<LibraryPlaylist>(
+      context,
+      child: PlaylistPickerContent(
+        track: track,
+        onSelected: (playlist) => Navigator.of(context).pop(playlist),
+      ),
+    );
+    if (!context.mounted || selected == null) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (!fromPlayerOptions) Navigator.of(context).pop();
+    await persistTrackToPlaylist(
+      notifier: notifier,
+      persistence: persistence,
+      playlist: selected,
+      track: track,
+      messenger: messenger,
+    );
+  }
+
+  /// 将歌曲加入目标歌单并等待持久化，统一展示结果或错误提示。
+  static Future<void> persistTrackToPlaylist({
+    required LibraryNotifier notifier,
+    required LibraryPersistence persistence,
+    required LibraryPlaylist playlist,
+    required Track track,
+    required ScaffoldMessengerState? messenger,
+  }) async {
+    final added = notifier.addTrack(playlist.id, track);
     try {
       await persistence.flush().timeout(const Duration(seconds: 10));
     } catch (_) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('歌单保存超时，请在音乐库重试保存')),
-        );
-      }
+      messenger?.showSnackBar(
+        const SnackBar(content: Text('歌单保存超时，请在音乐库重试保存')),
+      );
       return;
     }
-    if (!context.mounted) return;
     if (persistence.error.value != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger?.showSnackBar(
         SnackBar(content: Text(persistence.error.value!)),
       );
       return;
     }
-    if (!fromPlayerOptions) Navigator.of(context).pop();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(added ? '已加入「${selected.title}」' : '歌曲已在歌单中')),
+    messenger?.showSnackBar(
+      SnackBar(content: Text(added ? '已加入「${playlist.title}」' : '歌曲已在歌单中')),
     );
   }
 }
@@ -471,6 +385,242 @@ class _Action extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 播放选项子页与独立底部弹层共用的「加入歌单」内容。
+class PlaylistPickerContent extends ConsumerWidget {
+  const PlaylistPickerContent({
+    super.key,
+    required this.track,
+    required this.onSelected,
+  });
+
+  final Track track;
+  final ValueChanged<LibraryPlaylist> onSelected;
+
+  static const _coverSize = 48.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = NoraTokens.of(context);
+    final isDark = tokens.brightness == Brightness.dark;
+    // 监听音乐库变化，确保歌单增删或封面更新时及时同步。
+    ref.watch(libraryProvider);
+    final playlists = ref.read(libraryProvider.notifier).playlists;
+    final trackArtist = track.artists.map((artist) => artist.name).join(' / ');
+    final trackSummary = trackArtist.isNotEmpty
+        ? '${track.title} · $trackArtist'
+        : track.title;
+    final horizontalPad = tokens.space.md + tokens.space.xxs;
+    final dividerIndent = horizontalPad + _coverSize + tokens.space.md;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Semantics(
+              header: true,
+              namesRoute: true,
+              child: Text(
+                '加入歌单',
+                style: tokens.typo.heading.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: tokens.colors.textPrimary,
+                ),
+              ),
+            ),
+            SizedBox(width: tokens.space.md),
+            Expanded(
+              child: Text(
+                trackSummary,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.end,
+                style: tokens.typo.caption.copyWith(
+                  color: tokens.colors.textTertiary,
+                ),
+              ),
+            ),
+          ],
+        ),
+        SizedBox(height: tokens.space.lg),
+        if (playlists.isEmpty)
+          Padding(
+            padding: EdgeInsets.symmetric(vertical: tokens.space.xl),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.queue_music_rounded,
+                  size: tokens.heights.iconLg + tokens.space.sm,
+                  color: tokens.colors.textTertiary,
+                ),
+                SizedBox(height: tokens.space.sm),
+                Text(
+                  '还没有本地歌单，请先创建一个。',
+                  textAlign: TextAlign.center,
+                  style: tokens.typo.caption.copyWith(
+                    color: tokens.colors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: tokens.colors.surface.withValues(
+                alpha: isDark ? 0.42 : 0.68,
+              ),
+              borderRadius: tokens.shape.rMd,
+              border: Border.all(
+                color: isDark
+                    ? tokens.colors.hairline
+                    : tokens.colors.surface.withValues(alpha: 0.72),
+                width: 0.8,
+              ),
+            ),
+            child: ClipRRect(
+              borderRadius: tokens.shape.rMd,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var i = 0; i < playlists.length; i++) ...[
+                    if (i > 0)
+                      Divider(
+                        height: 1,
+                        indent: dividerIndent,
+                        endIndent: horizontalPad,
+                        color: tokens.colors.hairline,
+                      ),
+                    _PlaylistPickerTile(
+                      playlist: playlists[i],
+                      coverSize: _coverSize,
+                      horizontalPadding: horizontalPad,
+                      alreadyAdded: playlists[i].tracks.any(
+                        (item) => item.key == track.key,
+                      ),
+                      onTap: () => onSelected(playlists[i]),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// 单个可选歌单行：展示歌单封面、标题、曲目数以及当前歌曲是否已收录状态。
+class _PlaylistPickerTile extends ConsumerWidget {
+  const _PlaylistPickerTile({
+    required this.playlist,
+    required this.coverSize,
+    required this.horizontalPadding,
+    required this.alreadyAdded,
+    required this.onTap,
+  });
+
+  final LibraryPlaylist playlist;
+  final double coverSize;
+  final double horizontalPadding;
+  final bool alreadyAdded;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = NoraTokens.of(context);
+    final cover = libraryPlaylistCover(ref, playlist);
+
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: horizontalPadding,
+            vertical: tokens.space.sm + tokens.space.xxs,
+          ),
+          child: Row(
+            children: [
+              DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: BoxDecoration(
+                  borderRadius: tokens.shape.rSm,
+                  border: Border.all(color: tokens.colors.hairline, width: 0.6),
+                ),
+                child: CoverImage(
+                  semanticLabel: '${playlist.title} 封面',
+                  size: coverSize,
+                  shimmerWhileLoading: true,
+                  image: cover,
+                  title: playlist.title,
+                  gradientColors: libraryPlaylistGradient(playlist.title),
+                  borderRadius: tokens.shape.rSm,
+                ),
+              ),
+              SizedBox(width: tokens.space.md),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      playlist.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tokens.typo.body.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: tokens.colors.textPrimary,
+                      ),
+                    ),
+                    SizedBox(height: tokens.space.xxs),
+                    Text(
+                      '${playlist.tracks.length} 首',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tokens.typo.caption.copyWith(
+                        color: tokens.colors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(width: tokens.space.sm),
+              if (alreadyAdded)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.check_circle_rounded,
+                      size: tokens.heights.iconSm + 2,
+                      color: tokens.colors.accent,
+                    ),
+                    SizedBox(width: tokens.space.xs),
+                    Text(
+                      '已加入',
+                      style: tokens.typo.caption.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: tokens.colors.accent,
+                      ),
+                    ),
+                  ],
+                )
+              else
+                Icon(
+                  Icons.add_circle_outline_rounded,
+                  size: tokens.heights.iconMd,
+                  color: tokens.colors.textTertiary,
+                ),
+            ],
           ),
         ),
       ),

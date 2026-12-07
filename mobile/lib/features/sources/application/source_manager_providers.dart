@@ -63,6 +63,11 @@ final class SourceManagerController extends Notifier<SourceManagerState> {
           ref.read(libraryPersistenceProvider).read('source-selection'),
       saveSelection: (value) =>
           ref.read(libraryPersistenceProvider).write('source-selection', value),
+      loadDismissedUpdates: () async =>
+          ref.read(libraryPersistenceProvider).read('source-update-dismissed'),
+      saveDismissedUpdates: (value) => ref
+          .read(libraryPersistenceProvider)
+          .write('source-update-dismissed', value),
       recordStore: ref.watch(sourceRecordStoreProvider),
       gateway: ref.watch(lxRuntimeGatewayProvider),
       importer: ref.watch(sourceImporterProvider),
