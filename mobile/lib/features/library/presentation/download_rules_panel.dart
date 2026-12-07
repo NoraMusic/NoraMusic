@@ -82,45 +82,50 @@ class _DownloadRulesPanelState extends ConsumerState<DownloadRulesPanel> {
           hoverable: false,
           padding: const EdgeInsets.all(16),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+              Column(
                 children: [
-                  for (final (token, label) in const [
-                    ('%t', '歌名'),
-                    ('%s', '歌手'),
-                    ('%a', '专辑'),
-                    ('%u', '来源'),
-                    ('%q', '音质'),
-                    ('%d', '日期'),
-                  ])
-                    NoraGlassPillButton(
-                      label: '$token $label',
-                      lite: true,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      onTap: () {
-                        final selection = _pattern.selection;
-                        final index = selection.isValid
-                            ? selection.start
-                            : _pattern.text.length;
-                        _pattern.value = TextEditingValue(
-                          text: _pattern.text.replaceRange(
-                            index,
-                            selection.isValid ? selection.end : index,
-                            token,
+                  for (final row in const [
+                    [('%t', '歌名'), ('%s', '歌手'), ('%a', '专辑')],
+                    [('%u', '来源'), ('%q', '音质'), ('%d', '日期')],
+                  ]) ...[
+                    if (row.first.$1 != '%t') const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        for (final (i, (token, label)) in row.indexed) ...[
+                          if (i > 0) const SizedBox(width: 8),
+                          Expanded(
+                            child: NoraGlassPillButton(
+                              label: '$token $label',
+                              fullWidth: true,
+                              lite: true,
+                              enableBlur: false,
+                              height: 34,
+                              padding: EdgeInsets.zero,
+                              onTap: () {
+                                final selection = _pattern.selection;
+                                final index = selection.isValid
+                                    ? selection.start
+                                    : _pattern.text.length;
+                                _pattern.value = TextEditingValue(
+                                  text: _pattern.text.replaceRange(
+                                    index,
+                                    selection.isValid ? selection.end : index,
+                                    token,
+                                  ),
+                                  selection: TextSelection.collapsed(
+                                    offset: index + token.length,
+                                  ),
+                                );
+                                _edit(_pattern.text);
+                              },
+                            ),
                           ),
-                          selection: TextSelection.collapsed(
-                            offset: index + token.length,
-                          ),
-                        );
-                        _edit(_pattern.text);
-                      },
+                        ],
+                      ],
                     ),
+                  ],
                 ],
               ),
               const SizedBox(height: 14),
@@ -172,7 +177,9 @@ class _DownloadRulesPanelState extends ConsumerState<DownloadRulesPanel> {
                 children: [
                   Expanded(
                     child: Text(
-                      preview == null ? '预览不可用' : '预览：$preview（扩展名以实际音频为准）',
+                      preview == null ? '格式无效' : '预览：$preview',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: tokens.typo.caption.copyWith(
                         color: tokens.colors.textSecondary,
                       ),
@@ -205,8 +212,11 @@ class _DownloadRulesPanelState extends ConsumerState<DownloadRulesPanel> {
             if (isIOS)
               ToggleRow(
                 title: '随歌曲保存歌词',
-                description: '保存同名 LRC 文件，离线也能同步显示',
                 value: rules.lyrics || rules.separateLrc,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
                 onChanged: (value) =>
                     save(rules.copyWith(lyrics: value, separateLrc: false)),
               )

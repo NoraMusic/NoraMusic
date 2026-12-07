@@ -142,10 +142,14 @@ class SettingsNotifier extends Notifier<AppSettings> {
     final playback = store.read('playback-settings');
     final notifications = store.read('notification-settings');
     final nav = store.read('nav-settings');
+    final sourceSettings = store.read('source-settings');
     final rawFontScale = (nav?['fontScale'] as num?)?.toDouble() ?? 1.0;
+    final savedPlatform = sourceSettings?['defaultPlatform'] as String?;
     return AppSettings(
       fontScale: rawFontScale.clamp(0.85, 1.2),
       homeSwipe: nav?['homeSwipe'] != false,
+      defaultPlatform:
+          savedPlatform != null && savedPlatform.isNotEmpty ? savedPlatform : 'agg',
       crossfade: playback?['crossfade'] != false,
       trackTransition: TrackTransitionMode.values.firstWhere(
         (mode) => mode.name == playback?['trackTransition'],
@@ -322,9 +326,16 @@ class SettingsNotifier extends Notifier<AppSettings> {
     }
   }
 
-  /// 设置默认搜索平台('agg' 为聚合);仅会话内记录偏好。
-  void setDefaultPlatform(String v) =>
-      state = state.copyWith(defaultPlatform: v);
+  /// 设置默认搜索平台('agg' 为聚合)并持久化本机偏好。
+  void setDefaultPlatform(String v) {
+    state = state.copyWith(defaultPlatform: v);
+    unawaited(
+      ref
+          .read(libraryPersistenceProvider)
+          .write('source-settings', {'defaultPlatform': v})
+          .catchError((Object _) {}),
+    );
+  }
 
   /// 设置缓存上限展示文案;仅会话内记录偏好。
   void setCacheLimitLabel(String v) =>

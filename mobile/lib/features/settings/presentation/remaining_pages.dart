@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:noramusic/features/player/application/audio_cache_providers.dart';
 import 'package:noramusic/designsystem/cover_image.dart';
 import 'package:noramusic/features/catalog/presentation/catalog_artwork.dart';
@@ -129,37 +131,15 @@ class StoragePage extends ConsumerWidget {
                 _StorageCleanRow(
                   title: '音频缓存',
                   sizeText: hasUsage ? formatMb(audioBytes) : '—',
-                  disabled: maintenance.isLoading,
-                  onClear: () async {
-                    final confirmed = await showNoraConfirmDialog(
-                      context,
-                      title: '清理音频缓存？',
-                      message: '正在播放的文件会在停止后清理，不影响已下载歌曲。',
-                      okText: '清理',
-                      danger: true,
-                    );
-                    if (context.mounted && confirmed == true) {
-                      await cache.clearAudio();
-                    }
-                  },
+                  disabled: maintenance.isLoading || audioBytes <= 0,
+                  onClear: cache.clearAudio,
                 ),
                 Divider(height: 1, color: tokens.colors.hairline),
                 _StorageCleanRow(
                   title: '目录与封面缓存',
                   sizeText: hasUsage ? formatMb(catalogBytes) : '—',
-                  disabled: maintenance.isLoading,
-                  onClear: () async {
-                    final confirmed = await showNoraConfirmDialog(
-                      context,
-                      title: '清理目录与封面缓存？',
-                      message: '不影响下载文件、歌单与音源。',
-                      okText: '清理',
-                      danger: true,
-                    );
-                    if (context.mounted && confirmed == true) {
-                      await cache.clear();
-                    }
-                  },
+                  disabled: maintenance.isLoading || catalogBytes <= 0,
+                  onClear: cache.clear,
                 ),
               ],
             ),
@@ -263,6 +243,7 @@ class _StorageUsageCard extends StatelessWidget {
                   builder: (context, constraints) {
                     final full = constraints.maxWidth;
                     return Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         if (audioRatio > 0)
                           SizedBox(
@@ -347,7 +328,7 @@ class _StorageCleanRow extends StatelessWidget {
   final String title;
   final String sizeText;
   final bool disabled;
-  final VoidCallback onClear;
+  final Future<void> Function() onClear;
 
   @override
   Widget build(BuildContext context) {
@@ -377,20 +358,236 @@ class _StorageCleanRow extends StatelessWidget {
               ],
             ),
           ),
-          IconButton(
-            tooltip: '清理$title',
-            icon: Icon(
-              Icons.delete_outline_rounded,
-              color: disabled
-                  ? tokens.colors.textTertiary
-                  : tokens.colors.textSecondary,
-            ),
-            onPressed: disabled ? null : onClear,
+          _HoldToClearButton(
+            label: title,
+            disabled: disabled,
+            onTriggered: onClear,
           ),
         ],
       ),
     );
   }
+}
+
+/// 长按蓄力清理按钮：按住时红色圆环顺时针蓄满并触发清理，松手回弹取消。
+class _HoldToClearButton extends StatefulWidget {
+  const _HoldToClearButton({
+    required this.label,
+    required this.disabled,
+    required this.onTriggered,
+  });
+
+  final String label;
+  final bool disabled;
+  final Future<void> Function() onTriggered;
+
+  @override
+  State<_HoldToClearButton> createState() => _HoldToClearButtonState();
+}
+
+class _HoldToClearButtonState extends State<_HoldToClearButton>
+    with SingleTickerProviderStateMixin {
+  static const _holdDuration = Duration(milliseconds: 850);
+  static const _reverseDuration = Duration(milliseconds: 220);
+
+  late final AnimationController _controller;
+  bool _holding = false;
+  bool _running = false;
+  bool _done = false;
+  Timer? _doneTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: _holdDuration,
+      reverseDuration: _reverseDuration,
+    )..addStatusListener(_onStatus);
+  }
+
+  @override
+  void dispose() {
+    _doneTimer?.cancel();
+    _controller
+      ..removeStatusListener(_onStatus)
+      ..dispose();
+    super.dispose();
+  }
+
+  Future<void> _onStatus(AnimationStatus status) async {
+    if (status != AnimationStatus.completed || _running) return;
+    _holding = false;
+    setState(() => _running = true);
+    HapticFeedback.mediumImpact();
+    try {
+      await widget.onTriggered();
+      if (!mounted) return;
+      setState(() {
+        _running = false;
+        _done = true;
+      });
+      _controller.value = 0;
+      _doneTimer?.cancel();
+      _doneTimer = Timer(const Duration(milliseconds: 950), () {
+        if (mounted) setState(() => _done = false);
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _running = false);
+      _controller.value = 0;
+    }
+  }
+
+  void _startHold() {
+    if (widget.disabled || _running || _done) return;
+    _holding = true;
+    HapticFeedback.selectionClick();
+    _controller.forward();
+  }
+
+  void _cancelHold({bool showHint = false}) {
+    if (!_holding) return;
+    final progress = _controller.value;
+    _holding = false;
+    _controller.reverse();
+    if (showHint && progress < 0.35 && mounted) {
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      messenger
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text('长按删除图标以清理${widget.label}'),
+            duration: const Duration(milliseconds: 1400),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraTokens.of(context);
+    final interactive = !widget.disabled && !_running && !_done;
+
+    return Semantics(
+      button: true,
+      enabled: interactive,
+      label: '长按清理${widget.label}',
+      child: Tooltip(
+        message: '长按清理',
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: interactive ? (_) => _startHold() : null,
+          onTapUp: interactive ? (_) => _cancelHold(showHint: true) : null,
+          onTapCancel: interactive ? () => _cancelHold() : null,
+          child: SizedBox.square(
+            dimension: 44,
+            child: Center(
+              child: AnimatedBuilder(
+                animation: _controller,
+                builder: (context, _) {
+                  final p = _controller.value;
+                  final scale = 1.0 - (p > 0 ? 0.06 : 0.0);
+                  final bg = _done
+                      ? tokens.colors.success.withValues(alpha: 0.14)
+                      : Color.lerp(
+                          tokens.colors.surfaceSunken,
+                          tokens.colors.danger.withValues(alpha: 0.14),
+                          p,
+                        )!;
+                  final iconColor = _done
+                      ? tokens.colors.success
+                      : widget.disabled
+                      ? tokens.colors.textTertiary.withValues(alpha: 0.5)
+                      : Color.lerp(
+                          tokens.colors.textSecondary,
+                          tokens.colors.danger,
+                          p,
+                        )!;
+
+                  return Transform.scale(
+                    scale: scale,
+                    child: SizedBox.square(
+                      dimension: 36,
+                      child: CustomPaint(
+                        painter: _RingProgressPainter(
+                          progress: p,
+                          color: tokens.colors.danger,
+                          strokeWidth: 2.4,
+                        ),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: bg,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Center(
+                            child: _running
+                                ? SizedBox.square(
+                                    dimension: 15,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: tokens.colors.danger,
+                                    ),
+                                  )
+                                : AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 180),
+                                    child: Icon(
+                                      _done
+                                          ? Icons.check_rounded
+                                          : Icons.delete_outline_rounded,
+                                      key: ValueKey(_done),
+                                      size: 18,
+                                      color: iconColor,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RingProgressPainter extends CustomPainter {
+  const _RingProgressPainter({
+    required this.progress,
+    required this.color,
+    required this.strokeWidth,
+  });
+
+  final double progress;
+  final Color color;
+  final double strokeWidth;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress <= 0) return;
+    final rect = Offset.zero & size;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(
+      rect.deflate(strokeWidth / 2),
+      -math.pi / 2,
+      math.pi * 2 * progress,
+      false,
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_RingProgressPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.color != color;
 }
 
 /// 3 列等宽缓存上限网格，避免末项孤儿换行。

@@ -373,34 +373,31 @@ class _ProfileTopHeader extends ConsumerWidget {
             ),
             Row(
               mainAxisSize: MainAxisSize.min,
-              spacing: 6,
+              spacing: space.sm,
               children: [
                 _HeaderFrostedPill(
                   tooltip: '一起听',
                   blurEnabled: blurEnabled,
                   onTap: () => _openProfileRoute(context, '/together'),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 5,
-                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 11),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
-                      spacing: 4,
+                      spacing: 5,
                       children: [
                         if (inRoom)
                           _BreathingRoomDot(color: green)
                         else
                           Icon(
                             Icons.group_outlined,
-                            size: 14,
+                            size: 15,
                             color: colors.textPrimary,
                             applyTextScaling: false,
                           ),
                         Text(
                           '一起听',
                           style: tokens.typo.label.copyWith(
-                            fontSize: 11.5,
+                            fontSize: 12,
                             color: colors.textPrimary,
                             fontWeight: FontWeight.w600,
                           ),
@@ -415,7 +412,7 @@ class _ProfileTopHeader extends ConsumerWidget {
                   onTap: () => _openProfileRoute(context, '/settings'),
                   child: Icon(
                     Icons.settings_outlined,
-                    size: 17.5,
+                    size: 17,
                     color: colors.textPrimary,
                     applyTextScaling: false,
                   ),
@@ -442,6 +439,8 @@ class _HeaderFrostedPill extends StatelessWidget {
   final VoidCallback onTap;
   final Widget child;
 
+  static const _visualHeight = 34.0;
+
   @override
   Widget build(BuildContext context) {
     final isDark = NoraThemeTokens.of(context).brightness == Brightness.dark;
@@ -450,12 +449,12 @@ class _HeaderFrostedPill extends StatelessWidget {
       decoration: BoxDecoration(
         color: isDark
             ? Colors.white.withValues(alpha: 0.10)
-            : Colors.white.withValues(alpha: 0.74),
+            : Colors.white.withValues(alpha: 0.76),
         borderRadius: radius,
         border: Border.all(
           color: isDark
               ? Colors.white.withValues(alpha: 0.14)
-              : Colors.white.withValues(alpha: 0.85),
+              : Colors.white.withValues(alpha: 0.88),
           width: 1,
         ),
       ),
@@ -464,8 +463,8 @@ class _HeaderFrostedPill extends StatelessWidget {
         child: InkWell(
           borderRadius: radius,
           onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 44),
+          child: SizedBox(
+            height: _visualHeight,
             child: Center(child: child),
           ),
         ),
@@ -475,22 +474,28 @@ class _HeaderFrostedPill extends StatelessWidget {
     return Semantics(
       button: true,
       label: tooltip,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          boxShadow: isDark
-              ? null
-              : [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.05),
-                    blurRadius: 10,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-        ),
-        child: ClipRRect(
-          borderRadius: radius,
-          child: surface,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Center(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: radius,
+                boxShadow: isDark
+                    ? null
+                    : [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.045),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+              ),
+              child: ClipRRect(borderRadius: radius, child: surface),
+            ),
+          ),
         ),
       ),
     );
@@ -510,6 +515,8 @@ class _HeaderFrostedCircle extends StatelessWidget {
   final VoidCallback onTap;
   final Widget child;
 
+  static const _visualSize = 34.0;
+
   @override
   Widget build(BuildContext context) {
     final isDark = NoraThemeTokens.of(context).brightness == Brightness.dark;
@@ -518,11 +525,11 @@ class _HeaderFrostedCircle extends StatelessWidget {
         shape: BoxShape.circle,
         color: isDark
             ? Colors.white.withValues(alpha: 0.10)
-            : Colors.white.withValues(alpha: 0.74),
+            : Colors.white.withValues(alpha: 0.76),
         border: Border.all(
           color: isDark
               ? Colors.white.withValues(alpha: 0.14)
-              : Colors.white.withValues(alpha: 0.85),
+              : Colors.white.withValues(alpha: 0.88),
           width: 1,
         ),
       ),
@@ -531,7 +538,10 @@ class _HeaderFrostedCircle extends StatelessWidget {
         child: InkWell(
           customBorder: const CircleBorder(),
           onTap: onTap,
-          child: SizedBox.square(dimension: 44, child: Center(child: child)),
+          child: SizedBox.square(
+            dimension: _visualSize,
+            child: Center(child: child),
+          ),
         ),
       ),
     );
@@ -541,21 +551,28 @@ class _HeaderFrostedCircle extends StatelessWidget {
       label: tooltip,
       child: Tooltip(
         message: tooltip,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            boxShadow: isDark
-                ? null
-                : [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.05),
-                      blurRadius: 10,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-          ),
-          child: ClipOval(
-            child: surface,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Center(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  boxShadow: isDark
+                      ? null
+                      : [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.045),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                ),
+                child: ClipOval(child: surface),
+              ),
+            ),
           ),
         ),
       ),

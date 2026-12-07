@@ -296,30 +296,16 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
       title: '音源与插件',
       backFallback: widget.backFallback,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const NoticeBar(text: '自定义源基于洛雪 JS 协议，运行在受限沙箱中，仅暴露声明的桥接能力。'),
-          const SizedBox(height: 18),
           const SectionTitle('默认平台'),
-          const SizedBox(height: 10),
+          SizedBox(height: tokens.space.sm),
           PanelCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _PlatformGridPicker(
-                  selected: settings.defaultPlatform,
-                  onChanged: settingsNotifier.setDefaultPlatform,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  '发现页默认使用此平台，可在搜索框切换。',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: tokens.colors.textSecondary,
-                    height: 1.5,
-                  ),
-                ),
-              ],
+            hoverable: false,
+            padding: const EdgeInsets.all(12),
+            child: _PlatformCompactGrid(
+              selected: settings.defaultPlatform,
+              onChanged: settingsNotifier.setDefaultPlatform,
             ),
           ),
           if (!isIOS) ...[
@@ -482,18 +468,6 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                 ),
               ),
             ),
-          SizedBox(height: tokens.space.md),
-          SizedBox(
-            width: double.infinity,
-            child: Text(
-              '最多可导入 ${SourceImportQuota.maxRecords} 个自定义源，当前已用 ${state.records.length} 个',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12,
-                color: NoraThemeTokens.of(context).colors.textSecondary,
-              ),
-            ),
-          ),
         ],
       ),
     );
@@ -608,78 +582,106 @@ class _CustomSourceCard extends StatelessWidget {
             !enabled &&
             record.runtimeStatus == SourceRuntimeStatus.failed);
     final labels = _capabilityLabels(record, state);
+    final hasLossless = labels.contains('无损');
+    final platformNames = [
+      for (final label in labels)
+        if (label != '播放' && label != '无损') label,
+    ];
     final version = record.scriptVersion == SourceRecord.unknownScriptVersion
         ? '版本未知'
         : record.scriptVersion.startsWith('v')
         ? record.scriptVersion
         : 'v${record.scriptVersion}';
-    final iconColors = enabled
-        ? [tokens.colors.accent, tokens.colors.accent]
-        : [
-            tokens.colors.accent.withValues(alpha: 0.8),
-            tokens.colors.success.withValues(alpha: 0.8),
-          ];
+    final statusDotColor = enabled
+        ? tokens.colors.success
+        : failed
+        ? tokens.colors.danger
+        : tokens.colors.textTertiary;
 
     return PanelCard(
-      padding: const EdgeInsets.all(14),
+      hoverable: false,
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              GradientIcon(
-                colors: iconColors,
-                size: 48,
-                radius: 14,
-                child: const Icon(
-                  Icons.hub_outlined,
-                  size: 25,
-                  color: Colors.white,
+              if (enabled)
+                GradientIcon(
+                  colors: [tokens.colors.accent, tokens.colors.accent],
+                  size: 42,
+                  radius: 12,
+                  child: const Icon(
+                    Icons.hub_outlined,
+                    size: 22,
+                    color: Colors.white,
+                  ),
+                )
+              else
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: tokens.colors.surfaceSunken,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    Icons.hub_outlined,
+                    size: 22,
+                    color: tokens.colors.textSecondary,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Text(
+                      record.displayName,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: tokens.typo.bodyStrong.copyWith(
+                        fontSize: 14.5,
+                        color: tokens.colors.textPrimary,
+                        height: 1.25,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
                     Wrap(
-                      spacing: 7,
+                      spacing: 6,
                       runSpacing: 4,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Text(
-                          record.displayName,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: tokens.colors.textPrimary,
-                          ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: statusDotColor,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              '$version · $status',
+                              style: tokens.typo.caption.copyWith(
+                                color: failed
+                                    ? tokens.colors.danger
+                                    : tokens.colors.textSecondary,
+                              ),
+                            ),
+                          ],
                         ),
-                        if (enabled)
-                          _SourceBadge(
-                            label: '已激活',
-                            color: tokens.colors.textPrimary,
-                          ),
                         if (updateNotice != null)
                           _SourceBadge(
                             label: '有新版本',
                             color: tokens.colors.accent,
                           ),
                       ],
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '$version · 状态:$status',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: tokens.colors.textSecondary,
-                        height: 1.35,
-                      ),
                     ),
                   ],
                 ),
@@ -705,54 +707,87 @@ class _CustomSourceCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 10),
           if (isTransitioning) ...[
-            const LinearProgressIndicator(minHeight: 2),
             const SizedBox(height: 10),
+            const LinearProgressIndicator(minHeight: 2),
           ],
-          if (labels.isNotEmpty)
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
+          if (platformNames.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Row(
               children: [
-                for (final label in labels) _CapabilityPill(label: label),
+                Expanded(
+                  child: Text(
+                    platformNames.join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: tokens.typo.caption.copyWith(
+                      color: tokens.colors.textSecondary,
+                    ),
+                  ),
+                ),
+                if (hasLossless) ...[
+                  const SizedBox(width: 8),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: tokens.colors.accentSubtle,
+                      borderRadius: tokens.shape.rPill,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      child: Text(
+                        '无损',
+                        style: tokens.typo.label.copyWith(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: tokens.colors.accent,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
+          ],
           if (failed) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Text(
-              '激活失败，可重试或查看诊断日志。',
-              style: TextStyle(
-                fontSize: 12,
-                color: tokens.colors.textPrimary,
-                height: 1.4,
-              ),
+              '激活失败，可重试或查看日志',
+              style: tokens.typo.caption.copyWith(color: tokens.colors.danger),
             ),
           ],
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          Padding(
+            padding: const EdgeInsets.only(top: 10, bottom: 6),
+            child: Divider(height: 1, color: tokens.colors.hairline),
+          ),
+          Row(
             children: [
               _SourceAction(
                 label: '日志',
                 icon: Icons.article_outlined,
                 onPressed: onLog,
               ),
-              if (updateNotice != null)
+              if (updateNotice != null) ...[
+                const SizedBox(width: 8),
                 _SourceAction(
                   label: '升级',
                   icon: Icons.system_update_alt_rounded,
                   color: tokens.colors.accent,
                   onPressed: busy ? null : onUpdate,
                 ),
-              if (failed)
+              ],
+              if (failed) ...[
+                const SizedBox(width: 8),
                 _SourceAction(
                   label: '重试',
                   icon: Icons.refresh,
                   color: tokens.colors.warning,
                   onPressed: busy ? null : onRetry,
                 ),
+              ],
+              const Spacer(),
               _SourceAction(
                 label: '删除',
                 icon: Icons.delete_outline,
@@ -767,52 +802,58 @@ class _CustomSourceCard extends StatelessWidget {
   }
 }
 
-/// 默认平台宫格选择器:3 列平铺平台 Logo 磁贴,选中项 accent 描边
-/// + 淡色底 + 右上角对勾,比文字胶囊更直观。
-class _PlatformGridPicker extends StatelessWidget {
-  const _PlatformGridPicker({required this.selected, required this.onChanged});
+/// 默认平台紧凑 4 列网格：两行一屏展示全部 7 个平台，无需横向滚动。
+class _PlatformCompactGrid extends StatelessWidget {
+  const _PlatformCompactGrid({
+    required this.selected,
+    required this.onChanged,
+  });
 
   final String selected;
   final ValueChanged<String> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, cons) {
-        const spacing = 10.0;
-        final tileWidth = (cons.maxWidth - spacing * 2) / 3;
-        return Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
+    const platforms = _SourcesPageState._platforms;
+    const cols = 4;
+    final rows = <Widget>[];
+    for (var i = 0; i < platforms.length; i += cols) {
+      if (i > 0) rows.add(const SizedBox(height: 8));
+      rows.add(
+        Row(
           children: [
-            for (final (code, name) in _SourcesPageState._platforms)
-              _PlatformTile(
-                code: code,
-                name: name,
-                width: tileWidth,
-                selected: selected == code,
-                onTap: () => onChanged(code),
+            for (var j = 0; j < cols; j++) ...[
+              if (j > 0) const SizedBox(width: 8),
+              Expanded(
+                child: i + j < platforms.length
+                    ? _PlatformChip(
+                        code: platforms[i + j].$1,
+                        name: platforms[i + j].$2,
+                        selected: selected == platforms[i + j].$1,
+                        onTap: () => onChanged(platforms[i + j].$1),
+                      )
+                    : const SizedBox.shrink(),
               ),
+            ],
           ],
-        );
-      },
-    );
+        ),
+      );
+    }
+    return Column(mainAxisSize: MainAxisSize.min, children: rows);
   }
 }
 
-/// 单个平台磁贴：Logo + 名称，选中态带 accent 描边与右上角对勾。
-class _PlatformTile extends StatelessWidget {
-  const _PlatformTile({
+/// 单个默认平台胶囊：彩色平台 Logo + 平台名，等宽居中展示。
+class _PlatformChip extends StatelessWidget {
+  const _PlatformChip({
     required this.code,
     required this.name,
-    required this.width,
     required this.selected,
     required this.onTap,
   });
 
   final String code;
   final String name;
-  final double width;
   final bool selected;
   final VoidCallback onTap;
 
@@ -820,7 +861,6 @@ class _PlatformTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final accent = tokens.colors.accent;
-
     return Semantics(
       selected: selected,
       button: true,
@@ -830,43 +870,35 @@ class _PlatformTile extends StatelessWidget {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
           curve: Curves.easeOut,
-          width: width,
-          padding: const EdgeInsets.symmetric(vertical: 14),
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
           decoration: BoxDecoration(
             color: selected
-                ? accent.withValues(alpha: 0.1)
-                : tokens.colors.surfaceVariant.withValues(alpha: 0.55),
-            borderRadius: BorderRadius.circular(tokens.shape.md),
+                ? accent.withValues(alpha: 0.12)
+                : tokens.colors.surfaceVariant.withValues(alpha: 0.60),
+            borderRadius: tokens.shape.rPill,
             border: Border.all(
               color: selected ? accent : tokens.colors.hairline,
-              width: selected ? 1.2 : 1,
+              width: selected ? 1.2 : 0.8,
             ),
           ),
-          child: Stack(
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SourceLogo(code: code, size: 30),
-                    const SizedBox(height: 8),
-                    Text(
-                      name,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: selected ? accent : tokens.colors.textPrimary,
-                      ),
-                    ),
-                  ],
+              SourceLogo(code: code, size: 18),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tokens.typo.caption.copyWith(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: selected ? accent : tokens.colors.textPrimary,
+                  ),
                 ),
               ),
-              if (selected)
-                Positioned(
-                  top: 2,
-                  right: 6,
-                  child: Icon(Icons.check_circle, size: 14, color: accent),
-                ),
             ],
           ),
         ),
@@ -900,30 +932,6 @@ class _SourceBadge extends StatelessWidget {
       ),
     ),
   );
-}
-
-/// 能力标签小胶囊（平台名 / 播放 / 无损）。
-class _CapabilityPill extends StatelessWidget {
-  const _CapabilityPill({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(
-        color: tokens.colors.surfaceVariant,
-        borderRadius: BorderRadius.circular(tokens.shape.sm),
-        border: Border.all(color: tokens.colors.hairline),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(fontSize: 11, color: tokens.colors.textSecondary),
-      ),
-    );
-  }
 }
 
 /// 卡片底部的描边操作按钮，可按语义自定义边框颜色。

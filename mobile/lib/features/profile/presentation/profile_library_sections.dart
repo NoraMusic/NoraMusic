@@ -102,14 +102,14 @@ class _LibraryAssetCard extends StatelessWidget {
               : Colors.black.withValues(alpha: 0.04),
           onTap: () => _openProfileRoute(context, route),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 54),
+            constraints: const BoxConstraints(minHeight: 56),
             child: Padding(
               padding: EdgeInsets.symmetric(
-                horizontal: tokens.space.sm + 2,
-                vertical: tokens.space.sm,
+                horizontal: tokens.space.md - 1,
+                vertical: tokens.space.sm + tokens.space.xxs,
               ),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisAlignment: MainAxisAlignment.start,
                 spacing: tokens.space.sm,
                 children: [
                   DecoratedBox(
@@ -120,18 +120,18 @@ class _LibraryAssetCard extends StatelessWidget {
                       shape: BoxShape.circle,
                     ),
                     child: SizedBox.square(
-                      dimension: 28,
+                      dimension: 30,
                       child: Center(
                         child: Icon(
                           icon,
-                          size: 15,
+                          size: 16,
                           color: iconColor,
                           applyTextScaling: false,
                         ),
                       ),
                     ),
                   ),
-                  Flexible(
+                  Expanded(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -147,16 +147,17 @@ class _LibraryAssetCard extends StatelessWidget {
                             height: 1.2,
                           ),
                         ),
-                        const SizedBox(height: 1),
+                        const SizedBox(height: 2),
                         Text(
                           countLabel,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: tokens.typo.label.copyWith(
-                            fontSize: 11,
+                            fontSize: 11.5,
                             fontWeight: FontWeight.w500,
                             color: colors.textSecondary,
                             height: 1.2,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ],

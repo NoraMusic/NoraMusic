@@ -19,7 +19,7 @@ import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/playlist_playback_actions.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart'
-    show NoticeBar;
+    show PanelCard, SettingsSectionHeader;
 import 'package:noramusic/theme/tokens/playlist_detail_tokens.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/track_row.dart';
@@ -3169,16 +3169,13 @@ class DownloadsPage extends ConsumerWidget {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const DownloadRulesPanel(),
+                  const SettingsSectionHeader('任务并发'),
                   _DownloadToolbar(
                     parallel: controller.downloadParallel,
                     onParallelChanged: controller.setDownloadParallel,
-                  ),
-                  const SizedBox(height: 14),
-                  const NoticeBar(
-                    text: '播放缓存与用户下载分开管理，不会出现在下载列表。只有明确点击下载才会创建任务。',
                   ),
                 ],
               ),
@@ -3329,15 +3326,34 @@ Widget _downloadSectionHeader(
   );
 }
 
-/// 渲染一组下载任务卡片。
+/// 渲染一组下载任务（收进统一圆角分组卡片，行间细分隔线）。
 Widget _downloadTaskList(List<DownloadTask> tasks, LibraryNotifier controller) {
   return SliverPadding(
     padding: const EdgeInsets.symmetric(horizontal: 18),
-    sliver: SliverList.builder(
-      itemCount: tasks.length,
-      itemBuilder: (context, index) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: _downloadTaskCard(controller, tasks[index]),
+    sliver: SliverToBoxAdapter(
+      child: Builder(
+        builder: (context) {
+          final tokens = NoraTokens.of(context);
+          return PanelCard(
+            hoverable: false,
+            padding: EdgeInsets.zero,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < tasks.length; i++) ...[
+                  if (i > 0)
+                    Divider(
+                      height: 1,
+                      indent: 72,
+                      endIndent: 14,
+                      color: tokens.colors.hairline,
+                    ),
+                  _downloadTaskCard(controller, tasks[i]),
+                ],
+              ],
+            ),
+          );
+        },
       ),
     ),
   );
@@ -3369,9 +3385,10 @@ Widget _downloadTaskCard(LibraryNotifier controller, DownloadTask task) {
     ),
     DownloadTaskStatus.completed => _DownloadTaskCard(
       track: task.track,
-      message: task.metadataStatus == 'idle' || task.metadataMessage.isEmpty
-          ? task.message
-          : '${task.message} · ${task.metadataMessage}',
+      message: task.metadataStatus == 'pending' &&
+              task.metadataMessage.isNotEmpty
+          ? task.metadataMessage
+          : task.track.artists.map((artist) => artist.name).join(' / '),
       status: task.status,
       onTap: () => unawaited(controller.playDownloaded(task.track)),
       onAction: task.metadataStatus == 'pending'
@@ -4732,33 +4749,18 @@ class _DownloadToolbar extends StatelessWidget {
   final int parallel;
   final ValueChanged<int> onParallelChanged;
 
-  /// 组装工具条：设置图标、标题与并发数步进器。
+  /// 组装工具条：标题与并发数步进器，保持与上方设置卡片一致的清爽风格。
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
-    return GlassCard(
-      intensity: GlassIntensity.light,
-      borderRadius: tokens.shape.rMd,
-      padding: const EdgeInsets.all(16),
+    return PanelCard(
+      hoverable: false,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
         children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: tokens.colors.accent.withValues(alpha: 0.1),
-              borderRadius: tokens.shape.rSm,
-            ),
-            child: Icon(
-              Icons.settings_outlined,
-              size: 18,
-              color: tokens.colors.accent,
-            ),
-          ),
-          const SizedBox(width: 12),
           Text(
             '并行任务',
-            style: TextStyle(
-              fontSize: 14,
+            style: tokens.typo.body.copyWith(
               fontWeight: FontWeight.w600,
               color: tokens.colors.textPrimary,
             ),
@@ -5455,9 +5457,9 @@ class _CreatePlaylistDialogState extends ConsumerState<_CreatePlaylistDialog> {
   }
 }
 
-/// 下载任务卡片：按任务状态展示图标、颜色、说明文案与可选操作按钮。
-class _DownloadTaskCard extends StatelessWidget {
-  /// 创建下载任务卡；[onAction]/[actionIcon]/[actionLabel] 组成右侧操作按钮。
+/// 下载任务行：展示歌曲封面、状态徽标、曲目信息与右侧操作按钮。
+class _DownloadTaskCard extends ConsumerWidget {
+  /// 创建下载任务行；[onAction]/[actionIcon]/[actionLabel] 组成右侧操作按钮。
   const _DownloadTaskCard({
     required this.track,
     required this.message,
@@ -5501,109 +5503,147 @@ class _DownloadTaskCard extends StatelessWidget {
       case DownloadTaskStatus.queued:
       case DownloadTaskStatus.resolving:
       case DownloadTaskStatus.downloading:
-        return Icons.downloading;
+        return Icons.downloading_rounded;
       case DownloadTaskStatus.failed:
-        return Icons.error_outline;
+        return Icons.error_outline_rounded;
       case DownloadTaskStatus.cancelled:
         return Icons.cancel_outlined;
       case DownloadTaskStatus.completed:
-        return Icons.check_circle_outline;
+        return Icons.check_rounded;
     }
   }
 
-  /// 组装任务卡片：状态图标、曲目信息与操作按钮。
+  /// 组装任务行：封面+状态角标、曲目信息与操作按钮。
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
     final statusColor = _getStatusColor(context);
     final statusIcon = _getStatusIcon();
+    final cover = track.coverUrl == null
+        ? null
+        : catalogCover(ref, track.coverUrl!, track.key.sourceCode);
 
-    return GlassCard(
-      intensity: GlassIntensity.light,
-      borderRadius: tokens.shape.rMd,
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: EdgeInsets.zero,
-      onTap: onTap,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: tokens.shape.rMd,
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              children: [
-                // 状态图标
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        statusColor.withValues(alpha: 0.2),
-                        statusColor.withValues(alpha: 0.1),
-                      ],
-                    ),
-                    borderRadius: tokens.shape.rSm,
-                  ),
-                  child: Icon(statusIcon, size: 22, color: statusColor),
-                ),
-                const SizedBox(width: 14),
-
-                // 曲目信息
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        track.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: tokens.colors.textPrimary,
-                          height: 1.3,
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          child: Row(
+            children: [
+              SizedBox.square(
+                dimension: 44,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    DecoratedBox(
+                      position: DecorationPosition.foreground,
+                      decoration: BoxDecoration(
+                        borderRadius: tokens.shape.rSm,
+                        border: Border.all(
+                          color: tokens.colors.hairline,
+                          width: 0.6,
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      child: CoverImage(
+                        semanticLabel: '${track.title} 封面',
+                        size: 44,
+                        image: cover,
+                        title: track.title,
+                        gradientColors: libraryPlaylistGradient(track.title),
+                        borderRadius: tokens.shape.rSm,
+                      ),
+                    ),
+                    Positioned(
+                      right: -3,
+                      bottom: -3,
+                      child: Container(
+                        width: 17,
+                        height: 17,
+                        decoration: BoxDecoration(
+                          color: statusColor,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: tokens.colors.surface,
+                            width: 1.5,
+                          ),
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(
+                          statusIcon,
+                          size: 10,
+                          color: tokens.colors.textOnAccent,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      track.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tokens.typo.body.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: tokens.colors.textPrimary,
+                        height: 1.25,
+                      ),
+                    ),
+                    if (message.isNotEmpty) ...[
+                      const SizedBox(height: 2),
                       Text(
                         message,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: tokens.colors.textSecondary,
-                          height: 1.3,
+                        style: tokens.typo.caption.copyWith(
+                          color: status == DownloadTaskStatus.failed
+                              ? tokens.colors.danger
+                              : tokens.colors.textSecondary,
+                          height: 1.25,
                         ),
                       ),
-                      if (status == DownloadTaskStatus.downloading) ...[
-                        const SizedBox(height: 6),
-                        LinearProgressIndicator(
-                          value: progress,
-                          minHeight: 3,
-                          color: statusColor,
-                          borderRadius: tokens.shape.rPill,
-                          semanticsLabel: '下载进度',
-                        ),
-                      ],
                     ],
+                    if (status == DownloadTaskStatus.downloading) ...[
+                      const SizedBox(height: 6),
+                      LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 3,
+                        color: statusColor,
+                        borderRadius: tokens.shape.rPill,
+                        semanticsLabel: '下载进度',
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (onAction != null && actionIcon != null) ...[
+                const SizedBox(width: 10),
+                Tooltip(
+                  message: actionLabel ?? '',
+                  child: Material(
+                    color: tokens.colors.surfaceSunken,
+                    shape: const CircleBorder(),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: onAction,
+                      child: SizedBox.square(
+                        dimension: 34,
+                        child: Icon(
+                          actionIcon,
+                          size: 18,
+                          color: tokens.colors.textPrimary,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-
-                // 操作按钮
-                if (onAction != null && actionIcon != null) ...[
-                  const SizedBox(width: 12),
-                  IconButton(
-                    tooltip: actionLabel,
-                    onPressed: onAction,
-                    icon: Icon(actionIcon, size: 18, color: tokens.colors.textPrimary),
-                  ),
-                ],
               ],
-            ),
+            ],
           ),
         ),
       ),

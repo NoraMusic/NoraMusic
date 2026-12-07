@@ -160,7 +160,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
             onBindTap: () => _showBindingDialog(context),
           ),
           SettingsSectionHeader(
-            '均衡器',
+            isIOS ? '均衡器 · 本地与已下载' : '均衡器',
             trailing: _buildEqTrailing(
               tokens: tokens,
               state: state,
@@ -168,94 +168,87 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
               hasNonZeroBands: hasNonZeroBands,
             ),
           ),
-          if (isIOS) ...[
-            const NoticeBar(text: '均衡器适用于本地播放与已下载的音频。'),
-            const SizedBox(height: 10),
-          ],
           _EffectsGlassSurface(
-            padding: const EdgeInsets.fromLTRB(10, 16, 10, 12),
+            padding: const EdgeInsets.fromLTRB(0, 16, 0, 12),
             child: Opacity(
               opacity: eqEnabled ? 1.0 : 0.48,
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      for (var i = 0; i < equalizerFrequencies.length; i++) ...[
-                        if (i > 0) const SizedBox(width: 4),
-                        Expanded(
-                          child: _EqBand(
-                            freq: equalizerFrequencies[i],
-                            db: settings.bands[i],
-                            onChanged: eqEnabled
-                                ? (v) => controller.setBand(i, v)
-                                : null,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        for (
+                          var i = 0;
+                          i < equalizerFrequencies.length;
+                          i++
+                        ) ...[
+                          if (i > 0) const SizedBox(width: 4),
+                          Expanded(
+                            child: _EqBand(
+                              freq: equalizerFrequencies[i],
+                              db: settings.bands[i],
+                              onChanged: eqEnabled
+                                  ? (v) => controller.setBand(i, v)
+                                  : null,
+                            ),
                           ),
-                        ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 14, 4, 10),
+                    padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
                     child: Divider(
                       height: 0.6,
                       thickness: 0.6,
                       color: tokens.colors.hairline,
                     ),
                   ),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
-                    child: Row(
-                      children: [
-                        for (var i = 0; i < _deviceProfileItems.length; i++) ...[
-                          if (i > 0) const SizedBox(width: 8),
-                          _PresetPill(
-                            label: _deviceProfileItems[i].label,
-                            icon: _deviceProfileItems[i].icon,
-                            selected:
-                                state.activeProfile ==
-                                    _deviceProfileItems[i].id &&
-                                (_deviceProfileItems[i].id !=
-                                        AudioProfileId.custom ||
-                                    !_legacyPresetOrder.contains(
-                                      settings.preset,
-                                    )),
-                            enabled: eqEnabled,
-                            onTap: () {
-                              final id = _deviceProfileItems[i].id;
-                              if (id == AudioProfileId.custom) {
-                                controller.setPreset('自定义');
-                              } else {
-                                controller.setProfile(id);
-                              }
-                            },
-                          ),
-                        ],
-                      ],
-                    ),
+                  _FadingPresetStrip(
+                    horizontalPadding: 12,
+                    children: [
+                      for (var i = 0; i < _deviceProfileItems.length; i++)
+                        _PresetPill(
+                          label: _deviceProfileItems[i].label,
+                          icon: _deviceProfileItems[i].icon,
+                          selected:
+                              state.activeProfile ==
+                                  _deviceProfileItems[i].id &&
+                              (_deviceProfileItems[i].id !=
+                                      AudioProfileId.custom ||
+                                  !_legacyPresetOrder.contains(
+                                    settings.preset,
+                                  )),
+                          enabled: eqEnabled,
+                          onTap: () {
+                            final id = _deviceProfileItems[i].id;
+                            if (id == AudioProfileId.custom) {
+                              controller.setPreset('自定义');
+                            } else {
+                              controller.setProfile(id);
+                            }
+                          },
+                        ),
+                    ],
                   ),
-                  const SizedBox(height: 8),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
-                    child: Row(
-                      children: [
-                        for (var i = 0; i < _legacyPresetOrder.length; i++) ...[
-                          if (i > 0) const SizedBox(width: 8),
-                          _PresetPill(
-                            label: _legacyPresetOrder[i],
-                            selected:
-                                state.activeProfile == AudioProfileId.custom &&
-                                settings.preset == _legacyPresetOrder[i],
-                            enabled: eqEnabled,
-                            onTap: () =>
-                                controller.setPreset(_legacyPresetOrder[i]),
-                          ),
-                        ],
-                      ],
-                    ),
+                  const SizedBox(height: 4),
+                  _FadingPresetStrip(
+                    horizontalPadding: 12,
+                    children: [
+                      for (var i = 0; i < _legacyPresetOrder.length; i++)
+                        _PresetPill(
+                          label: _legacyPresetOrder[i],
+                          selected:
+                              state.activeProfile == AudioProfileId.custom &&
+                              settings.preset == _legacyPresetOrder[i],
+                          enabled: eqEnabled,
+                          onTap: () =>
+                              controller.setPreset(_legacyPresetOrder[i]),
+                        ),
+                    ],
                   ),
                 ],
               ),
@@ -584,7 +577,7 @@ class _RouteBarCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final stacked = constraints.maxWidth < 310 || textScale >= 1.35;
+          final stacked = constraints.maxWidth < 250 || textScale >= 1.35;
           final routeHeader = Row(
             children: [
               Container(
@@ -842,22 +835,22 @@ class _DspBentoTile extends StatelessWidget {
       toggled: value,
       enabled: enabled,
       label: title,
-      child: Opacity(
-        opacity: enabled ? 1.0 : 0.45,
-        child: _EffectsGlassSurface(
-          padding: EdgeInsets.zero,
-          tint: active
-              ? tokens.colors.accent.withValues(alpha: isDark ? 0.22 : 0.14)
-              : null,
-          border: active
-              ? Border.all(
-                  color: tokens.colors.accent.withValues(
-                    alpha: isDark ? 0.78 : 0.72,
-                  ),
-                  width: 1.25,
-                )
-              : null,
-          interactiveTouch: enabled,
+      child: _EffectsGlassSurface(
+        padding: EdgeInsets.zero,
+        tint: active
+            ? tokens.colors.accent.withValues(alpha: isDark ? 0.22 : 0.14)
+            : null,
+        border: active
+            ? Border.all(
+                color: tokens.colors.accent.withValues(
+                  alpha: isDark ? 0.78 : 0.72,
+                ),
+                width: 1.25,
+              )
+            : null,
+        interactiveTouch: enabled,
+        child: Opacity(
+          opacity: enabled ? 1.0 : 0.45,
           child: Material(
             type: MaterialType.transparency,
             child: InkWell(
@@ -1123,6 +1116,113 @@ class _EffectsGlassSurface extends ConsumerWidget {
         border: border ?? Border.all(color: tokens.colors.hairline, width: 0.7),
       ),
       child: child,
+    );
+  }
+}
+
+/// 带动态左右渐隐边缘的横向预设胶囊条，避免滚动边界被生硬裁切。
+class _FadingPresetStrip extends StatefulWidget {
+  const _FadingPresetStrip({
+    required this.horizontalPadding,
+    required this.children,
+  });
+
+  final double horizontalPadding;
+  final List<Widget> children;
+
+  @override
+  State<_FadingPresetStrip> createState() => _FadingPresetStripState();
+}
+
+class _FadingPresetStripState extends State<_FadingPresetStrip> {
+  static const _fadeDistance = 24.0;
+  final _scrollController = ScrollController();
+  double _leftFade = 0.0;
+  double _rightFade = 0.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_updateFades);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _updateFades());
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_updateFades);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _updateFades() {
+    if (!mounted || !_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    final nextLeft = pos.maxScrollExtent <= 0.5
+        ? 0.0
+        : (pos.pixels / _fadeDistance).clamp(0.0, 1.0);
+    final nextRight = pos.maxScrollExtent <= 0.5
+        ? 0.0
+        : ((pos.maxScrollExtent - pos.pixels) / _fadeDistance).clamp(0.0, 1.0);
+    if ((nextLeft - _leftFade).abs() > 0.01 ||
+        (nextRight - _rightFade).abs() > 0.01) {
+      setState(() {
+        _leftFade = nextLeft;
+        _rightFade = nextRight;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strip = NotificationListener<ScrollMetricsNotification>(
+      onNotification: (_) {
+        _updateFades();
+        return false;
+      },
+      child: SingleChildScrollView(
+        controller: _scrollController,
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        padding: EdgeInsets.symmetric(
+          horizontal: widget.horizontalPadding,
+          vertical: 3,
+        ),
+        child: Row(
+          children: [
+            for (var i = 0; i < widget.children.length; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              widget.children[i],
+            ],
+          ],
+        ),
+      ),
+    );
+
+    if (_leftFade <= 0.0 && _rightFade <= 0.0) {
+      return strip;
+    }
+
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (bounds) {
+        final width = bounds.width;
+        if (width <= 0) {
+          return const LinearGradient(
+            colors: [Colors.black, Colors.black],
+          ).createShader(bounds);
+        }
+        final stop = (_fadeDistance / width).clamp(0.02, 0.25);
+        return LinearGradient(
+          colors: [
+            Colors.black.withValues(alpha: 1.0 - _leftFade),
+            Colors.black,
+            Colors.black,
+            Colors.black.withValues(alpha: 1.0 - _rightFade),
+          ],
+          stops: [0.0, stop, 1.0 - stop, 1.0],
+        ).createShader(bounds);
+      },
+      child: strip,
     );
   }
 }
