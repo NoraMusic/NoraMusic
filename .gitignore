@@ -72,3 +72,16 @@ backend/uploads/
 backend/themes/
 backend/backups/
 TEMPflutter-skills/
+
+# Local signing and credential material
+*.pem
+*.key
+*.pfx
+*.p12
+*.mobileprovision
+*.provisionprofile
+secrets/
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*

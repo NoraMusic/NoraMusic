@@ -1,0 +1,998 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NoraMusic 车机交互原型（CarPlay &amp; Android Auto）</title>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --panel: #141821;
+      --panel-border: rgba(255, 255, 255, 0.09);
+      --text: #f3f5f8;
+      --muted: #9aa3b2;
+      --accent: #f43f5e;
+      --accent-soft: rgba(244, 63, 94, 0.22);
+      --emerald: #34d399;
+      --amber: #fbbf24;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .page {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--panel-border);
+    }
+    .title-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .title-row h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 650;
+    }
+    .badge {
+      font-size: 12px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--panel-border);
+      color: var(--muted);
+    }
+    .subtitle {
+      margin: 6px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .segmented {
+      display: inline-flex;
+      padding: 4px;
+      border-radius: 12px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+    }
+    .seg-btn {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: 9px;
+      cursor: pointer;
+    }
+    .seg-btn.active {
+      background: var(--accent);
+      color: #fff;
+    }
+    .outline-btn {
+      border: 1px solid var(--panel-border);
+      background: var(--panel);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 9px 14px;
+      border-radius: 12px;
+      cursor: pointer;
+    }
+    .outline-btn:hover { background: #1c2230; }
+
+    /* 车机物理边框 */
+    .bezel {
+      border-radius: 28px;
+      padding: 14px;
+      background: linear-gradient(145deg, #1b1e25 0%, #0c0e13 100%);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      display: flex;
+      gap: 12px;
+      align-items: stretch;
+    }
+    .hw-bar {
+      width: 54px;
+      border-radius: 16px;
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 18px 0;
+      color: rgba(255, 255, 255, 0.55);
+      font-size: 11px;
+      font-weight: 600;
+      user-select: none;
+      flex-shrink: 0;
+    }
+    .hw-bar button {
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .hw-bar button:hover { color: #fff; }
+
+    .screen {
+      flex: 1;
+      min-height: 500px;
+      border-radius: 20px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      position: relative;
+      background: radial-gradient(circle at 82% 20%, rgba(190, 96, 68, 0.28), rgba(18, 20, 26, 0.96) 62%), #111318;
+    }
+    .screen.aa {
+      background: linear-gradient(180deg, #14171d 0%, #0c0e12 100%);
+    }
+
+    .dock {
+      width: 74px;
+      background: rgba(0, 0, 0, 0.42);
+      border-right: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 6px;
+      flex-shrink: 0;
+      user-select: none;
+    }
+    .dock-time { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .dock-net { font-size: 11px; font-weight: 600; color: var(--emerald); margin-top: 2px; }
+    .dock-net.off { color: var(--amber); }
+    .dock-apps { display: flex; flex-direction: column; gap: 10px; }
+    .dock-app {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .dock-nav { background: rgba(14, 165, 233, 0.22); color: #7dd3fc; }
+    .dock-nm { background: rgba(244, 63, 94, 0.28); color: #fecdd3; border-color: rgba(251, 113, 133, 0.55); cursor: pointer; }
+    .dock-phone { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
+    .dock-voice {
+      width: 40px;
+      height: 40px;
+      border-radius: 999px;
+      border: 0;
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      font-size: 15px;
+      cursor: pointer;
+    }
+
+    .main-area {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      background: rgba(0, 0, 0, 0.28);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      min-width: 0;
+    }
+    .tab-btn {
+      border: 0;
+      border-radius: 12px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      color: rgba(255, 255, 255, 0.78);
+      background: transparent;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .tab-btn:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+    .tab-btn.active { background: #fff; color: #111; }
+    .back-btn {
+      border: 0;
+      border-radius: 11px;
+      padding: 7px 12px;
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .view-title { font-size: 15px; font-weight: 700; margin-left: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .np-pill {
+      flex-shrink: 0;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .np-pill:hover { background: rgba(255, 255, 255, 0.2); }
+    .hidden { display: none !important; }
+
+    .content {
+      flex: 1;
+      padding: 14px;
+      overflow-y: auto;
+    }
+    .quick-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .quick-card {
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 16px;
+      padding: 14px 16px;
+      color: #fff;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 92px;
+    }
+    .quick-card.resume { background: linear-gradient(135deg, rgba(225, 29, 72, 0.85), rgba(194, 65, 12, 0.85)); }
+    .quick-card.fav { background: linear-gradient(135deg, rgba(219, 39, 119, 0.82), rgba(107, 33, 168, 0.85)); }
+    .quick-card.recent { background: rgba(255, 255, 255, 0.1); }
+    .quick-card.offline { background: rgba(5, 150, 105, 0.28); border-color: rgba(52, 211, 153, 0.35); }
+    .quick-top { display: flex; justify-content: space-between; font-size: 12px; opacity: 0.85; }
+    .quick-title { font-size: 16px; font-weight: 700; margin-top: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .quick-sub { font-size: 12px; opacity: 0.8; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .section-label {
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.6);
+      margin: 16px 0 8px 2px;
+      font-weight: 600;
+    }
+    .pl-cards {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .pl-card {
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.07);
+      border-radius: 16px;
+      padding: 10px;
+      color: #fff;
+      text-align: left;
+      cursor: pointer;
+    }
+    .pl-card:hover { background: rgba(255, 255, 255, 0.13); }
+    .pl-art {
+      height: 54px;
+      border-radius: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      margin-bottom: 8px;
+    }
+    .pl-name { font-size: 13px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pl-count { font-size: 11px; color: rgba(255, 255, 255, 0.6); margin-top: 2px; }
+
+    .list-stack { display: flex; flex-direction: column; gap: 10px; }
+    .row-btn {
+      width: 100%;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.07);
+      border-radius: 16px;
+      padding: 12px 14px;
+      color: #fff;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .row-btn:hover { background: rgba(255, 255, 255, 0.13); }
+    .row-btn.current { background: rgba(255, 255, 255, 0.16); border-color: rgba(251, 113, 133, 0.55); }
+    .row-btn.dimmed { opacity: 0.45; }
+    .row-btn.highlight { background: rgba(244, 63, 94, 0.22); border-color: rgba(251, 113, 133, 0.4); }
+    .row-btn.emerald { background: rgba(5, 150, 105, 0.28); border-color: rgba(52, 211, 153, 0.4); }
+    .row-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .row-cover {
+      width: 46px;
+      height: 46px;
+      border-radius: 11px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .row-meta { min-width: 0; }
+    .row-title { font-size: 15px; font-weight: 650; display: flex; align-items: center; gap: 8px; }
+    .row-sub { font-size: 12px; color: rgba(255, 255, 255, 0.65); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tag {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.1);
+      color: rgba(255, 255, 255, 0.7);
+      flex-shrink: 0;
+    }
+    .tag.off { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.35); }
+    .tag.playing { background: var(--accent); color: #fff; font-size: 10px; }
+
+    .action-row { display: flex; gap: 10px; }
+    .action-primary {
+      flex: 1;
+      border: 0;
+      border-radius: 14px;
+      padding: 12px;
+      background: #fff;
+      color: #111;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .action-secondary {
+      flex: 1;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 14px;
+      padding: 12px;
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* 播放中视图 */
+    .np-wrap {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 6px 8px;
+    }
+    .np-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .np-info { flex: 1; min-width: 0; }
+    .np-title { font-size: 24px; font-weight: 750; }
+    .np-artist { font-size: 16px; color: rgba(255, 255, 255, 0.82); margin-top: 4px; }
+    .np-album { font-size: 13px; color: rgba(255, 255, 255, 0.55); margin-top: 4px; }
+    .np-extras { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+    .chip-btn {
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      border-radius: 11px;
+      padding: 8px 13px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .chip-btn.fav { background: var(--accent-soft); border-color: rgba(251, 113, 133, 0.55); color: #fecdd3; }
+    .np-art {
+      width: 168px;
+      height: 168px;
+      border-radius: 18px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 12px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.45);
+      flex-shrink: 0;
+    }
+    .np-controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 36px;
+    }
+    .ctrl-btn {
+      width: 56px;
+      height: 56px;
+      border-radius: 999px;
+      border: 0;
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      font-size: 22px;
+      cursor: pointer;
+    }
+    .ctrl-play {
+      width: 66px;
+      height: 66px;
+      background: #fff;
+      color: #111;
+      font-size: 24px;
+      font-weight: 800;
+    }
+    .progress-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.72);
+      font-variant-numeric: tabular-nums;
+    }
+    .progress-bar {
+      flex: 1;
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.2);
+      overflow: hidden;
+    }
+    .progress-fill { height: 100%; background: #fff; border-radius: 999px; }
+
+    /* Android Auto 底部 Mini Player */
+    .aa-mini {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      background: rgba(0, 0, 0, 0.6);
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .aa-mini-info {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border: 0;
+      background: transparent;
+      color: #fff;
+      text-align: left;
+      cursor: pointer;
+      min-width: 0;
+      flex: 1;
+    }
+    .aa-mini-btns { display: flex; align-items: center; gap: 8px; }
+    .mini-ctrl {
+      width: 38px;
+      height: 38px;
+      border-radius: 999px;
+      border: 0;
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      cursor: pointer;
+    }
+    .mini-ctrl.play { background: var(--accent); font-weight: 700; }
+
+    .toast {
+      position: absolute;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      font-size: 12px;
+      color: #fff;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    /* 底部说明卡 */
+    .notes-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .note-card {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      padding: 16px;
+    }
+    .note-kicker { font-size: 11px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 0.06em; }
+    .note-card h2 { margin: 6px 0 8px; font-size: 14px; }
+    .note-card ul { margin: 0; padding-left: 16px; font-size: 12px; color: var(--muted); line-height: 1.7; }
+    .note-card strong { color: var(--text); }
+    .map-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      padding: 6px 0;
+      border-bottom: 1px solid var(--panel-border);
+      color: var(--muted);
+    }
+    .map-row:last-child { border-bottom: 0; }
+    .map-row code { color: #fda4af; }
+
+    /* 渐变色辅助 */
+    .g-amber { background: linear-gradient(135deg, #b45309, #881337); }
+    .g-sky { background: linear-gradient(135deg, #0369a1, #312e81); }
+    .g-slate { background: linear-gradient(135deg, #334155, #18181b); }
+    .g-emerald { background: linear-gradient(135deg, #047857, #134e4a); }
+    .g-violet { background: linear-gradient(135deg, #6d28d9, #3b0764); }
+    .g-rose { background: linear-gradient(135deg, #be123c, #831843); }
+    .g-indigo { background: linear-gradient(135deg, #4338ca, #1e293b); }
+
+    @media (max-width: 860px) {
+      .hw-bar { display: none; }
+      .pl-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .notes-grid { grid-template-columns: 1fr; }
+      .np-top { flex-direction: column-reverse; text-align: center; }
+      .np-extras { justify-content: center; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="header">
+      <div>
+        <div class="title-row">
+          <h1>NoraMusic 车机交互原型</h1>
+          <span class="badge">驾驶快速操作 · 层级 ≤ 2 · 离线可用</span>
+        </div>
+        <p class="subtitle">点击模拟车机屏幕体验：切换 4 个 Tab、一键速播、歌单钻取、「播放中」扩展操作与地库断网容错。</p>
+      </div>
+      <div class="controls">
+        <div class="segmented">
+          <button id="btn-carplay" class="seg-btn active" onclick="setPlatform('carplay')">Apple CarPlay</button>
+          <button id="btn-aa" class="seg-btn" onclick="setPlatform('aa')">Android Auto</button>
+        </div>
+        <button id="btn-offline" class="outline-btn" onclick="toggleOffline()">网络：在线</button>
+      </div>
+    </header>
+
+    <section class="bezel">
+      <div class="hw-bar">
+        <button onclick="openTab('quick')">MENU</button>
+        <button onclick="openTab('quick')">HOME</button>
+        <span>⏻</span>
+        <span>+</span>
+        <span>−</span>
+      </div>
+
+      <div id="screen" class="screen">
+        <aside class="dock">
+          <div style="text-align:center;">
+            <div class="dock-time">16:31</div>
+            <div id="dock-net" class="dock-net">5G</div>
+          </div>
+          <div class="dock-apps">
+            <div class="dock-app dock-nav">导航</div>
+            <button class="dock-app dock-nm" onclick="openNowPlaying()">NM</button>
+            <div class="dock-app dock-phone">电话</div>
+          </div>
+          <button class="dock-voice" onclick="voiceHint()" title="语音点歌">🎙</button>
+        </aside>
+
+        <main class="main-area">
+          <div class="topbar">
+            <div id="topbar-left" class="topbar-left"></div>
+            <button id="np-pill" class="np-pill" onclick="openNowPlaying()">
+              <span id="np-pill-text">播放中</span>
+              <span>›</span>
+            </button>
+          </div>
+
+          <div id="content" class="content"></div>
+
+          <div id="aa-mini" class="aa-mini hidden">
+            <button class="aa-mini-info" onclick="openNowPlaying()">
+              <div id="aa-mini-cover" class="row-cover g-amber" style="width:38px;height:38px;">♪</div>
+              <div style="min-width:0;">
+                <div id="aa-mini-title" style="font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+                <div id="aa-mini-artist" style="font-size:12px;color:rgba(255,255,255,0.65);"></div>
+              </div>
+            </button>
+            <div class="aa-mini-btns">
+              <button class="mini-ctrl" onclick="prevTrack()">⏮</button>
+              <button id="aa-mini-play" class="mini-ctrl play" onclick="togglePlay()">❚❚</button>
+              <button class="mini-ctrl" onclick="nextTrack()">⏭</button>
+            </div>
+          </div>
+        </main>
+
+        <div id="toast" class="toast hidden"></div>
+      </div>
+    </section>
+
+    <section class="notes-grid">
+      <div class="note-card">
+        <div class="note-kicker">01 · 驾驶 4 大 Tab</div>
+        <h2>把“找歌”改成“1 键出声”</h2>
+        <ul>
+          <li><strong>速播</strong>：继续播放 / 喜欢随机 / 最近连播 / 离线兜底，1 次点击即出声。</li>
+          <li><strong>歌单</strong>：「我喜欢」置顶 + 全部歌单扁平排列，最多 2 次点击。</li>
+          <li><strong>最近</strong>：顶部进当前队列，下方直接点播最近曲目。</li>
+          <li><strong>离线</strong>：合并本地 + 已下载 + 缓存，断网零失败。</li>
+        </ul>
+      </div>
+      <div class="note-card">
+        <div class="note-kicker">02 · 统一媒体树</div>
+        <h2>CarMediaBrowseService 双端复用</h2>
+        <div class="map-row"><code>car://quick</code><span>CarPlay / AA Tab 1</span></div>
+        <div class="map-row"><code>car://playlists</code><span>CarPlay / AA Tab 2</span></div>
+        <div class="map-row"><code>car://recent</code><span>CarPlay / AA Tab 3</span></div>
+        <div class="map-row"><code>car://offline</code><span>CarPlay / AA Tab 4</span></div>
+      </div>
+      <div class="note-card">
+        <div class="note-kicker">03 · 签名与安全</div>
+        <h2>免费签名隔离 &amp; 驾驶规范</h2>
+        <ul>
+          <li><strong>不放键盘搜索页</strong>：走 Siri 快捷指令 / Google Assistant 语音。</li>
+          <li><strong>弱网静默跳过</strong>：无网自动跳过未缓存曲目。</li>
+          <li><strong>iOS 免费签隔离</strong>：CarPlay Entitlement 做成可选编译开关，7 天免费签正常装机不报错。</li>
+        </ul>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const TRACKS = [
+      { id: 't1', title: '三国恋 (女版)', artist: '阮言 Ruany', album: '三国恋 (女版)', duration: '03:20', elapsed: '01:23', progress: 42, offline: true, fav: true, g: 'g-amber', tag: '已缓存' },
+      { id: 't2', title: '晴天', artist: '周杰伦', album: '叶惠美', duration: '04:29', elapsed: '00:45', progress: 20, offline: true, fav: true, g: 'g-sky', tag: '本地' },
+      { id: 't3', title: '夜曲', artist: '周杰伦', album: '十一月的萧邦', duration: '03:46', elapsed: '00:12', progress: 8, offline: true, fav: true, g: 'g-slate', tag: '已下载' },
+      { id: 't4', title: '稻香', artist: '周杰伦', album: '魔杰座', duration: '03:43', elapsed: '00:00', progress: 0, offline: false, fav: false, g: 'g-emerald', tag: '云端' },
+      { id: 't5', title: '富士山下', artist: '陈奕迅', album: "What's Going On...?", duration: '04:19', elapsed: '00:00', progress: 0, offline: true, fav: true, g: 'g-violet', tag: '已缓存' },
+      { id: 't6', title: '红豆', artist: '王菲', album: '唱游', duration: '04:18', elapsed: '00:00', progress: 0, offline: false, fav: true, g: 'g-rose', tag: '云端' },
+    ];
+    const PLAYLISTS = [
+      { id: 'pl_fav', name: '我喜欢的音乐', count: 128, source: '置顶 · 云同步', g: 'g-rose', icon: '♥', tracks: ['t1', 't2', 't3', 't5', 't6'] },
+      { id: 'pl_drive', name: '夜车高速巡航', count: 36, source: '自建歌单', g: 'g-indigo', icon: '🛣', tracks: ['t1', 't3', 't5', 't4'] },
+      { id: 'pl_jay', name: '华语经典循环', count: 52, source: '云歌单', g: 'g-amber', icon: '💿', tracks: ['t2', 't3', 't4', 't6'] },
+      { id: 'pl_local', name: '无损本地合集', count: 24, source: '本地 / 离线', g: 'g-emerald', icon: '⬇', tracks: ['t2', 't3', 't5'] },
+    ];
+    const TABS = [
+      { id: 'quick', label: '速播', icon: '⚡' },
+      { id: 'playlists', label: '歌单', icon: '☰' },
+      { id: 'recent', label: '最近', icon: '🕒' },
+      { id: 'offline', label: '离线', icon: '⬇' },
+    ];
+    const MODES = ['顺序播放', '随机播放', '单曲循环'];
+
+    const state = {
+      platform: 'carplay',
+      tab: 'quick',
+      view: 'tab',
+      playlistId: null,
+      trackId: 't1',
+      playing: true,
+      mode: 0,
+      offline: false,
+      stack: [],
+    };
+
+    const getTrack = id => TRACKS.find(t => t.id === id) || TRACKS[0];
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window._t);
+      window._t = setTimeout(() => el.classList.add('hidden'), 2000);
+    }
+
+    function setPlatform(p) {
+      state.platform = p;
+      document.getElementById('screen').className = p === 'aa' ? 'screen aa' : 'screen';
+      document.getElementById('btn-carplay').className = p === 'carplay' ? 'seg-btn active' : 'seg-btn';
+      document.getElementById('btn-aa').className = p === 'aa' ? 'seg-btn active' : 'seg-btn';
+      render();
+    }
+
+    function toggleOffline() {
+      state.offline = !state.offline;
+      document.getElementById('btn-offline').textContent = state.offline ? '网络：模拟断网（地库）' : '网络：在线';
+      const net = document.getElementById('dock-net');
+      net.textContent = state.offline ? '无网' : '5G';
+      net.className = state.offline ? 'dock-net off' : 'dock-net';
+      showToast(state.offline ? '无网模式：在线曲目将自动跳过' : '网络已恢复');
+      render();
+    }
+
+    function openTab(id) { state.tab = id; state.view = 'tab'; state.playlistId = null; render(); }
+    function openPlaylist(id) { state.playlistId = id; state.view = 'playlist'; render(); }
+    function openNowPlaying() {
+      if (state.view !== 'nowplaying') state.stack.push({ view: state.view, tab: state.tab, playlistId: state.playlistId });
+      state.view = 'nowplaying';
+      render();
+    }
+    function openQueue() {
+      state.stack.push({ view: state.view, tab: state.tab, playlistId: state.playlistId });
+      state.view = 'queue';
+      render();
+    }
+    function goBack() {
+      if (state.view === 'playlist') { state.view = 'tab'; render(); return; }
+      const prev = state.stack.pop();
+      if (prev) { state.view = prev.view; state.tab = prev.tab; state.playlistId = prev.playlistId; }
+      else state.view = 'tab';
+      render();
+    }
+
+    function playTrack(id, toNP = true, msg = null) {
+      const t = getTrack(id);
+      if (state.offline && !t.offline) {
+        const fb = TRACKS.find(x => x.offline);
+        state.trackId = fb.id;
+        state.playing = true;
+        showToast(`当前无网，已跳过《${t.title}》播放离线曲目`);
+      } else {
+        state.trackId = t.id;
+        state.playing = true;
+        if (msg) showToast(msg);
+      }
+      if (toNP) {
+        state.stack.push({ view: state.view, tab: state.tab, playlistId: state.playlistId });
+        state.view = 'nowplaying';
+      }
+      render();
+    }
+
+    function quickAction(k) {
+      if (k === 'resume') { state.playing = true; openNowPlaying(); showToast('继续上次播放'); }
+      else if (k === 'fav') { state.mode = 1; playTrack('t5', true, '已开启「我喜欢」随机播放'); }
+      else if (k === 'recent') { state.mode = 0; playTrack('t2', true, '正在连播最近播放'); }
+      else if (k === 'offline') { state.mode = 1; playTrack('t3', true, '已启动离线安全歌单'); }
+    }
+
+    function togglePlay() { state.playing = !state.playing; render(); }
+    function toggleFav() {
+      const t = getTrack(state.trackId);
+      t.fav = !t.fav;
+      showToast(t.fav ? `已喜欢《${t.title}》` : `已取消喜欢《${t.title}》`);
+      render();
+    }
+    function cycleMode() { state.mode = (state.mode + 1) % MODES.length; showToast(`播放模式：${MODES[state.mode]}`); render(); }
+    function nextTrack() {
+      const pool = state.offline ? TRACKS.filter(t => t.offline) : TRACKS;
+      const i = pool.findIndex(t => t.id === state.trackId);
+      state.trackId = pool[(i + 1) % pool.length].id;
+      state.playing = true;
+      render();
+    }
+    function prevTrack() {
+      const pool = state.offline ? TRACKS.filter(t => t.offline) : TRACKS;
+      const i = pool.findIndex(t => t.id === state.trackId);
+      state.trackId = pool[(i - 1 + pool.length) % pool.length].id;
+      state.playing = true;
+      render();
+    }
+    function voiceHint() {
+      showToast(state.platform === 'carplay' ? 'Siri：「嘿 Siri，继续播放 NoraMusic」' : 'Google Assistant：语音搜歌并直接起播');
+    }
+
+    function trackRow(t) {
+      const cur = t.id === state.trackId;
+      const dim = state.offline && !t.offline;
+      return `
+        <button class="row-btn ${cur ? 'current' : ''} ${dim ? 'dimmed' : ''}" onclick="playTrack('${t.id}', true)">
+          <div class="row-left">
+            <div class="row-cover ${t.g}">${cur && state.playing ? '❚❚' : '♪'}</div>
+            <div class="row-meta">
+              <div class="row-title">
+                <span>${t.title}</span>
+                ${cur ? '<span class="tag playing">播放中</span>' : ''}
+              </div>
+              <div class="row-sub">${t.artist} · ${t.album}</div>
+            </div>
+          </div>
+          <span class="tag ${t.offline ? 'off' : ''}">${t.tag}</span>
+        </button>
+      `;
+    }
+
+    function render() {
+      const cur = getTrack(state.trackId);
+      const left = document.getElementById('topbar-left');
+      const pill = document.getElementById('np-pill');
+      document.getElementById('np-pill-text').textContent = state.playing ? cur.title : '已暂停';
+
+      if (state.view === 'tab') {
+        pill.classList.remove('hidden');
+        left.innerHTML = TABS.map(t =>
+          `<button class="tab-btn ${state.tab === t.id ? 'active' : ''}" onclick="openTab('${t.id}')">${t.icon} ${t.label}</button>`
+        ).join('');
+      } else {
+        pill.classList.toggle('hidden', state.view === 'nowplaying');
+        const plName = (PLAYLISTS.find(p => p.id === state.playlistId) || {}).name || '歌单';
+        const titles = { playlist: plName, nowplaying: 'NoraMusic · 播放中', queue: '接下来播放（队列）' };
+        left.innerHTML = `<button class="back-btn" onclick="goBack()">‹ 返回</button><span class="view-title">${titles[state.view]}</span>`;
+      }
+
+      const content = document.getElementById('content');
+      if (state.view === 'nowplaying') {
+        content.innerHTML = `
+          <div class="np-wrap">
+            <div class="np-top">
+              <div class="np-info">
+                <div class="np-title">${cur.title}</div>
+                <div class="np-artist">${cur.artist}</div>
+                <div class="np-album">${cur.album} · ${cur.tag}</div>
+                <div class="np-extras">
+                  <button class="chip-btn ${cur.fav ? 'fav' : ''}" onclick="toggleFav()">${cur.fav ? '♥ 已喜欢' : '♡ 喜欢'}</button>
+                  <button class="chip-btn" onclick="cycleMode()">🔁 ${MODES[state.mode]}</button>
+                  <button class="chip-btn" onclick="openQueue()">📋 接下来播放</button>
+                </div>
+              </div>
+              <div class="np-art ${cur.g}">
+                <div style="font-size:32px;margin-bottom:6px;">♪</div>
+                <div style="font-size:13px;font-weight:700;">${cur.title}</div>
+              </div>
+            </div>
+            <div class="np-controls">
+              <button class="ctrl-btn" onclick="prevTrack()">⏮</button>
+              <button class="ctrl-btn ctrl-play" onclick="togglePlay()">${state.playing ? '❚❚' : '▶'}</button>
+              <button class="ctrl-btn" onclick="nextTrack()">⏭</button>
+            </div>
+            <div class="progress-row">
+              <span>${cur.elapsed}</span>
+              <div class="progress-bar"><div class="progress-fill" style="width:${cur.progress || 36}%"></div></div>
+              <span>${cur.duration}</span>
+            </div>
+          </div>
+        `;
+      } else if (state.view === 'playlist') {
+        const pl = PLAYLISTS.find(p => p.id === state.playlistId) || PLAYLISTS[0];
+        const items = pl.tracks.map(getTrack);
+        content.innerHTML = `
+          <div class="list-stack">
+            <div class="action-row">
+              <button class="action-primary" onclick="playTrack('${items[0].id}', true, '顺序播放《${pl.name}》')">▶ 播放全部</button>
+              <button class="action-secondary" onclick="state.mode=1; playTrack('${items[items.length - 1].id}', true, '随机播放《${pl.name}》')">🔀 随机播放</button>
+            </div>
+            ${items.map(trackRow).join('')}
+          </div>
+        `;
+      } else if (state.view === 'queue') {
+        content.innerHTML = `<div class="list-stack">${TRACKS.map(trackRow).join('')}</div>`;
+      } else if (state.tab === 'quick') {
+        content.innerHTML = `
+          <div class="quick-grid">
+            <button class="quick-card resume" onclick="quickAction('resume')">
+              <div class="quick-top"><span>一键续播</span><span>▶</span></div>
+              <div><div class="quick-title">${cur.title}</div><div class="quick-sub">${cur.artist}</div></div>
+            </button>
+            <button class="quick-card fav" onclick="quickAction('fav')">
+              <div class="quick-top"><span>高频推荐</span><span>🔀</span></div>
+              <div><div class="quick-title">我喜欢 · 随机播</div><div class="quick-sub">128 首收藏曲目</div></div>
+            </button>
+            <button class="quick-card recent" onclick="quickAction('recent')">
+              <div class="quick-top"><span>最近常听</span><span>🕒</span></div>
+              <div class="quick-title">最近播放 · 连播</div>
+            </button>
+            <button class="quick-card offline" onclick="quickAction('offline')">
+              <div class="quick-top"><span>地库 / 高速无网</span><span>⬇</span></div>
+              <div class="quick-title">离线安全歌单</div>
+            </button>
+          </div>
+          <div class="section-label">常听歌单（点封面进入）</div>
+          <div class="pl-cards">
+            ${PLAYLISTS.map(p => `
+              <button class="pl-card" onclick="openPlaylist('${p.id}')">
+                <div class="pl-art ${p.g}">${p.icon}</div>
+                <div class="pl-name">${p.name}</div>
+                <div class="pl-count">${p.count} 首</div>
+              </button>
+            `).join('')}
+          </div>
+        `;
+      } else if (state.tab === 'playlists') {
+        content.innerHTML = `
+          <div class="list-stack">
+            ${PLAYLISTS.map(p => `
+              <button class="row-btn" onclick="openPlaylist('${p.id}')">
+                <div class="row-left">
+                  <div class="row-cover ${p.g}">${p.icon}</div>
+                  <div class="row-meta">
+                    <div class="row-title">${p.name}</div>
+                    <div class="row-sub">${p.source} · ${p.count} 首</div>
+                  </div>
+                </div>
+                <span style="opacity:0.55;font-size:18px;">›</span>
+              </button>
+            `).join('')}
+          </div>
+        `;
+      } else if (state.tab === 'recent') {
+        content.innerHTML = `
+          <div class="list-stack">
+            <button class="row-btn highlight" onclick="openQueue()">
+              <div class="row-left">
+                <div class="row-cover g-rose">📋</div>
+                <div class="row-meta">
+                  <div class="row-title">当前播放队列</div>
+                  <div class="row-sub">共 ${TRACKS.length} 首待播曲目</div>
+                </div>
+              </div>
+              <span style="opacity:0.75;font-size:18px;">›</span>
+            </button>
+            ${TRACKS.map(trackRow).join('')}
+          </div>
+        `;
+      } else if (state.tab === 'offline') {
+        const list = TRACKS.filter(t => t.offline);
+        content.innerHTML = `
+          <div class="list-stack">
+            <button class="row-btn emerald" onclick="quickAction('offline')">
+              <div class="row-left">
+                <div class="row-cover g-emerald">🔀</div>
+                <div class="row-meta">
+                  <div class="row-title">随机播放全部离线歌曲</div>
+                  <div class="row-sub">本地 + 已下载 + 已缓存 · 共 ${list.length} 首</div>
+                </div>
+              </div>
+              <span class="tag off">立即播</span>
+            </button>
+            ${list.map(trackRow).join('')}
+          </div>
+        `;
+      }
+
+      const aaMini = document.getElementById('aa-mini');
+      const showMini = state.platform === 'aa' && state.view !== 'nowplaying';
+      aaMini.classList.toggle('hidden', !showMini);
+      if (showMini) {
+        document.getElementById('aa-mini-cover').className = `row-cover ${cur.g}`;
+        document.getElementById('aa-mini-title').textContent = cur.title;
+        document.getElementById('aa-mini-artist').textContent = cur.artist;
+        document.getElementById('aa-mini-play').textContent = state.playing ? '❚❚' : '▶';
+      }
+    }
+
+    render();
+  </script>
+</body>
+</html>
