@@ -12,6 +12,7 @@ import 'package:noramusic/designsystem/source_chip.dart';
 import 'package:noramusic/designsystem/source_picker_sheet.dart';
 import 'package:noramusic/domain/models/catalog.dart';
 import 'package:noramusic/domain/models/song_key.dart';
+import 'package:noramusic/features/agent/application/agent_settings.dart';
 import 'package:noramusic/features/catalog/application/catalog_feed.dart';
 import 'package:noramusic/features/catalog/application/catalog_playlist_categories.dart';
 import 'package:noramusic/features/catalog/application/catalog_search.dart';
@@ -237,6 +238,9 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
   @override
   Widget build(BuildContext context) {
     final tokens = NoraThemeTokens.of(context);
+    final agentEnabled = ref.watch(
+      agentSettingsProvider.select((s) => s.settings.enabled),
+    );
     final feedSource = ref.watch(discoverSourceProvider);
     if (_lastFeedSource != feedSource) {
       _lastFeedSource = feedSource;
@@ -298,11 +302,12 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
               context.push(RouteIds.search('', sourceCode: feedSource)),
         ),
         actions: [
-          NoraFloatingHeaderAction(
-            icon: Icons.auto_awesome_rounded,
-            tooltip: 'AI 灵感电台',
-            onPressed: () => _showAiRadioSheet(context, feedSource),
-          ),
+          if (agentEnabled)
+            NoraFloatingHeaderAction(
+              icon: Icons.auto_awesome_rounded,
+              tooltip: 'AI 灵感电台',
+              onPressed: () => _showAiRadioSheet(context, feedSource),
+            ),
         ],
         body: LayoutBuilder(
           builder: (context, constraints) {

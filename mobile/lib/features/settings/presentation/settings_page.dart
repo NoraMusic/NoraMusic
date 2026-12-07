@@ -271,8 +271,8 @@ class SettingsPage extends ConsumerWidget {
                 colors: SettingsTokens.violetIconColors,
                 title: 'Agent 助手',
                 description: agent.ready
-                    ? '已配置，可在应用左侧打开'
-                    : '配置模型后，在应用左侧打开音乐助手',
+                    ? '已配置，可在发现页搜索栏右侧打开'
+                    : '配置模型后，在发现页搜索栏右侧打开音乐助手',
                 value: agent.settings.enabled,
                 enabled: !agent.saving,
                 onChanged: (value) => _toggleAgent(context, ref, value),

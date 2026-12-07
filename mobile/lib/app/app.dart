@@ -28,7 +28,6 @@ import 'package:noramusic/features/update/application/update_prompt_controller.d
 import 'package:noramusic/features/library/application/library_persistence.dart';
 import 'package:noramusic/features/settings/presentation/permission_onboarding.dart';
 import 'package:noramusic/features/settings/application/appearance_controller.dart';
-import 'package:noramusic/features/agent/presentation/agent_overlay.dart';
 import 'package:noramusic/features/sources/application/source_manager_providers.dart';
 import 'package:noramusic/features/sources/application/source_manager_state.dart';
 import 'package:noramusic/features/sources/presentation/source_update_dialog.dart';
@@ -190,15 +189,12 @@ class _ThemedAppState extends ConsumerState<_ThemedApp> {
       routerConfig: widget.router,
       builder: (context, child) {
         final page = child ?? const SizedBox.shrink();
-        final hosted = AgentOverlayHost(
-          router: widget.router,
-          child: isIOS
-              ? page
-              : _UpdatePromptHost(
-                  navigatorKey: widget.navigatorKey,
-                  child: page,
-                ),
-        );
+        final hosted = isIOS
+            ? page
+            : _UpdatePromptHost(
+                navigatorKey: widget.navigatorKey,
+                child: page,
+              );
         return Consumer(
           builder: (context, ref, child) => NoraGlassEffectsScope(
             enabled: ref.watch(settingsProvider.select((s) => s.frostedGlass)),
