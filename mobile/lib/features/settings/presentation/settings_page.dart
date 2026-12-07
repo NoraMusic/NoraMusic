@@ -236,7 +236,7 @@ class SettingsPage extends ConsumerWidget {
                 icon: Icons.tune_rounded,
                 colors: SettingsTokens.indigoIconColors,
                 title: '导航与交互',
-                subtitle: '字号 / 手势 / 预加载',
+                subtitle: '字号 / 左右滑动',
                 onTap: () => context.push('/settings/navigation'),
               ),
             ],

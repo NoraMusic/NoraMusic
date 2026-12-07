@@ -12,7 +12,6 @@ class AppSettings {
     this.frostedGlass = true,
     this.fontScale = 1.0,
     this.homeSwipe = true,
-    this.preloadPages = true,
     this.crossfade = true,
     this.trackTransition = TrackTransitionMode.shortFade,
     this.autoPlayOnStartup = false,
@@ -39,9 +38,6 @@ class AppSettings {
 
   /// 首页左右滑动切 Tab。
   final bool homeSwipe;
-
-  /// 预加载相邻页面。
-  final bool preloadPages;
 
   /// 切换歌曲时先淡出当前曲目，再淡入下一首。
   final bool crossfade;
@@ -94,7 +90,6 @@ class AppSettings {
     bool? frostedGlass,
     double? fontScale,
     bool? homeSwipe,
-    bool? preloadPages,
     bool? crossfade,
     TrackTransitionMode? trackTransition,
     bool? autoPlayOnStartup,
@@ -115,7 +110,6 @@ class AppSettings {
     frostedGlass: frostedGlass ?? this.frostedGlass,
     fontScale: fontScale ?? this.fontScale,
     homeSwipe: homeSwipe ?? this.homeSwipe,
-    preloadPages: preloadPages ?? this.preloadPages,
     crossfade: crossfade ?? this.crossfade,
     trackTransition: trackTransition ?? this.trackTransition,
     autoPlayOnStartup: autoPlayOnStartup ?? this.autoPlayOnStartup,
@@ -147,7 +141,11 @@ class SettingsNotifier extends Notifier<AppSettings> {
     final store = ref.read(libraryPersistenceProvider);
     final playback = store.read('playback-settings');
     final notifications = store.read('notification-settings');
+    final nav = store.read('nav-settings');
+    final rawFontScale = (nav?['fontScale'] as num?)?.toDouble() ?? 1.0;
     return AppSettings(
+      fontScale: rawFontScale.clamp(0.85, 1.2),
+      homeSwipe: nav?['homeSwipe'] != false,
       crossfade: playback?['crossfade'] != false,
       trackTransition: TrackTransitionMode.values.firstWhere(
         (mode) => mode.name == playback?['trackTransition'],
@@ -177,15 +175,30 @@ class SettingsNotifier extends Notifier<AppSettings> {
     );
   }
 
-  /// 设置全局字号缩放,限制在 0.85 ~ 1.2;当前仅会话内记录偏好。
-  void setFontScale(double v) =>
-      state = state.copyWith(fontScale: v.clamp(0.85, 1.2));
+  /// 设置全局字号缩放(0.85 ~ 1.2)并持久化本机偏好。
+  void setFontScale(double v) {
+    final next = v.clamp(0.85, 1.2);
+    state = state.copyWith(fontScale: next);
+    _persistNavSettings();
+  }
 
-  /// 开关首页左右滑动切 Tab;仅会话内记录偏好。
-  void setHomeSwipe(bool v) => state = state.copyWith(homeSwipe: v);
+  /// 开关首页左右滑动切 Tab 并持久化本机偏好。
+  void setHomeSwipe(bool v) {
+    state = state.copyWith(homeSwipe: v);
+    _persistNavSettings();
+  }
 
-  /// 开关相邻页面预加载;仅会话内记录偏好。
-  void setPreloadPages(bool v) => state = state.copyWith(preloadPages: v);
+  void _persistNavSettings() {
+    unawaited(
+      ref
+          .read(libraryPersistenceProvider)
+          .write('nav-settings', {
+            'fontScale': state.fontScale,
+            'homeSwipe': state.homeSwipe,
+          })
+          .catchError((Object _) {}),
+    );
+  }
 
   /// 开关切歌淡入淡出并保存本机偏好。
   Future<void> setCrossfade(bool v) => _savePlaybackSettings(crossfade: v);

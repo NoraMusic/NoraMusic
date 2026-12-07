@@ -13,7 +13,6 @@ import 'package:noramusic/designsystem/nora_backdrop.dart';
 import 'package:noramusic/designsystem/nora_buttons.dart';
 import 'package:noramusic/designsystem/nora_components.dart';
 import 'package:noramusic/designsystem/nora_fixed_header_layout.dart';
-import 'package:noramusic/designsystem/nora_sheet.dart';
 import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
 import 'package:noramusic/routing/route_pages.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
@@ -24,7 +23,6 @@ import 'package:noramusic/features/player/presentation/song_metadata.dart';
 import 'package:noramusic/features/settings/presentation/settings_kit.dart';
 import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:noramusic/features/settings/application/cache_storage.dart';
-import 'package:noramusic/core/services/cache_limits.dart';
 
 /// 存储与缓存页 —— 展示目录/封面与音频缓存占用,提供缓存策略开关、
 /// 分类清理入口和缓存上限调整。清理均先弹确认框,避免误删。
@@ -34,6 +32,7 @@ class StoragePage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = NoraTokens.of(context);
     final s = ref.watch(settingsProvider);
     final usage = ref.watch(cacheUsageProvider);
     final audioUsage = ref.watch(audioCacheUsageProvider);
@@ -45,13 +44,18 @@ class StoragePage extends ConsumerWidget {
         .where((entry) => entry.value == limit)
         .firstOrNull
         ?.key;
+    final catalogBytes = usage.asData?.value.usedBytes ?? 0;
+    final audioBytes = audioUsage.asData?.value ?? 0;
+    final hasUsage = usage.hasValue;
+    String formatMb(int bytes) => '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+
     return SubPageScaffold(
       title: '存储与缓存',
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           NoraSkeletonTransition(
-            loading: usage.isLoading && !usage.hasValue,
+            loading: usage.isLoading && !hasUsage,
             skeleton: const SettingsListSkeleton(
               rowCount: 1,
               showLeading: false,
@@ -61,141 +65,380 @@ class StoragePage extends ConsumerWidget {
             ),
             child: usage.when(
               skipLoadingOnReload: true,
-              data: (value) => NoticeBar(
-                text:
-                    '目录与封面 ${(value.usedBytes / (1024 * 1024)).toStringAsFixed(1)} MB'
-                    '，音频 ${((audioUsage.asData?.value ?? 0) / (1024 * 1024)).toStringAsFixed(1)} MB'
-                    ' / 总上限 ${(value.maxBytes / (1024 * 1024)).round()} MB。',
+              data: (value) => _StorageUsageCard(
+                catalogBytes: value.usedBytes,
+                audioBytes: audioBytes,
+                maxBytes: value.maxBytes,
               ),
               loading: () => const SizedBox.shrink(),
-              error: (_, _) => TextButton.icon(
-                icon: const Icon(Icons.refresh),
-                label: const Text('读取缓存占用失败，重试'),
-                onPressed: () => ref.invalidate(cacheUsageProvider),
+              error: (_, _) => PanelCard(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('读取占用失败，点击重试'),
+                    onPressed: () => ref.invalidate(cacheUsageProvider),
+                  ),
+                ),
               ),
             ),
           ),
-          if (s.cacheSettingsError != null)
+          if (s.cacheSettingsError != null) ...[
+            SizedBox(height: tokens.space.sm),
             NoticeBar(text: s.cacheSettingsError!),
-          if (audioCache.lastError != null)
+          ],
+          if (audioCache.lastError != null) ...[
+            SizedBox(height: tokens.space.sm),
             NoticeBar(text: audioCache.lastError!),
-          if (maintenance.isLoading) const LinearProgressIndicator(),
-          if (maintenance.hasError)
-            TextButton.icon(
-              icon: const Icon(Icons.refresh),
-              label: const Text('缓存操作失败，重试'),
-              onPressed: cache.retry,
+          ],
+          if (maintenance.isLoading) ...[
+            SizedBox(height: tokens.space.sm),
+            const LinearProgressIndicator(),
+          ],
+          if (maintenance.hasError) ...[
+            SizedBox(height: tokens.space.sm),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('缓存操作失败，点击重试'),
+                onPressed: cache.retry,
+              ),
             ),
-          const SizedBox(height: 18),
-          const SectionTitle('缓存策略'),
+          ],
+          SizedBox(height: tokens.space.lg),
+          const SectionTitle('缓存管理'),
+          SizedBox(height: tokens.space.sm),
           PanelCard(
+            padding: EdgeInsets.symmetric(
+              horizontal: tokens.space.lg,
+              vertical: tokens.space.xs,
+            ),
             child: Column(
               children: [
                 IgnorePointer(
                   ignoring: s.savingCacheSettings,
                   child: ToggleRow(
                     title: '自动缓存音乐',
-                    description: '播放时自动读取/写入缓存，加速后续播放',
                     value: s.autoCache,
                     onChanged: (v) =>
                         ref.read(settingsProvider.notifier).setAutoCache(v),
                   ),
                 ),
-                const Divider(height: 1),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('音频文件缓存'),
-                  subtitle: const Text('完整歌曲可离线播放，当前播放文件在停止后清理'),
-                  trailing: IconButton(
-                    tooltip: '清除音频缓存',
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: maintenance.isLoading
-                        ? null
-                        : () async {
-                            final confirmed = await showNoraConfirmDialog(
-                              context,
-                              title: '清理音频缓存？',
-                              message: '将删除已缓存的音频文件，正在播放的文件会在停止后清理。下载文件不会受影响。',
-                              okText: '清理',
-                              danger: true,
-                            );
-                            if (context.mounted && confirmed == true) {
-                              await cache.clearAudio();
-                            }
-                          },
-                  ),
+                Divider(height: 1, color: tokens.colors.hairline),
+                _StorageCleanRow(
+                  title: '音频缓存',
+                  sizeText: hasUsage ? formatMb(audioBytes) : '—',
+                  disabled: maintenance.isLoading,
+                  onClear: () async {
+                    final confirmed = await showNoraConfirmDialog(
+                      context,
+                      title: '清理音频缓存？',
+                      message: '正在播放的文件会在停止后清理，不影响已下载歌曲。',
+                      okText: '清理',
+                      danger: true,
+                    );
+                    if (context.mounted && confirmed == true) {
+                      await cache.clearAudio();
+                    }
+                  },
                 ),
-                const Divider(height: 1),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('目录与封面缓存'),
-                  subtitle: const Text('长期保留，空间不足时清理低频内容'),
-                  trailing: IconButton(
-                    tooltip: '清除目录与封面缓存',
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: maintenance.isLoading
-                        ? null
-                        : () async {
-                            final confirmed = await showDialog<bool>(
-                              context: context,
-                              builder: (context) => NoraGlassDialog(
-                                title: const Text('清除目录与封面缓存？'),
-                                content: const Text('不会删除下载文件、歌单或音源。'),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () =>
-                                        Navigator.pop(context, false),
-                                    child: const Text('取消'),
-                                  ),
-                                  FilledButton(
-                                    onPressed: () =>
-                                        Navigator.pop(context, true),
-                                    child: const Text('清除'),
-                                  ),
-                                ],
-                              ),
-                            );
-                            if (context.mounted && confirmed == true) {
-                              await cache.clear();
-                            }
-                          },
-                  ),
+                Divider(height: 1, color: tokens.colors.hairline),
+                _StorageCleanRow(
+                  title: '目录与封面缓存',
+                  sizeText: hasUsage ? formatMb(catalogBytes) : '—',
+                  disabled: maintenance.isLoading,
+                  onClear: () async {
+                    final confirmed = await showNoraConfirmDialog(
+                      context,
+                      title: '清理目录与封面缓存？',
+                      message: '不影响下载文件、歌单与音源。',
+                      okText: '清理',
+                      danger: true,
+                    );
+                    if (context.mounted && confirmed == true) {
+                      await cache.clear();
+                    }
+                  },
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 18),
+          SizedBox(height: tokens.space.lg),
           const SectionTitle('缓存上限'),
+          SizedBox(height: tokens.space.sm),
           PanelCard(
+            padding: EdgeInsets.all(tokens.space.md),
             child: IgnorePointer(
               ignoring: maintenance.isLoading || selected == null,
-              child: ChipSelector(
+              child: _LimitGrid(
                 options: const [
-                  ('512MB', '512MB'),
-                  ('1GB', '1GB'),
-                  ('2GB', '2GB'),
-                  ('4GB', '4GB'),
-                  ('8GB', '8GB'),
-                  ('10GB', '10GB'),
-                  ('16GB', '16GB'),
-                  ('20GB', '20GB'),
-                  ('30GB', '30GB'),
+                  '512MB',
+                  '1GB',
+                  '2GB',
+                  '4GB',
+                  '8GB',
+                  '10GB',
+                  '16GB',
+                  '20GB',
+                  '30GB',
                 ],
                 selected: selected ?? '',
                 onChanged: cache.setLimit,
               ),
             ),
           ),
-          const SizedBox(height: 12),
-          const NoticeBar(
-            kind: NoticeBarKind.info,
-            text:
-                '缓存达到上限的 ${CacheWatermarks.high}% 时，通常回收到 '
-                '${CacheWatermarks.low}%。用户下载独立保留。',
+        ],
+      ),
+    );
+  }
+}
+
+/// 存储占用可视化卡片：总占用、上限与分段进度条。
+class _StorageUsageCard extends StatelessWidget {
+  const _StorageUsageCard({
+    required this.catalogBytes,
+    required this.audioBytes,
+    required this.maxBytes,
+  });
+
+  final int catalogBytes;
+  final int audioBytes;
+  final int maxBytes;
+
+  static String _formatSize(int bytes) {
+    final mb = bytes / (1024 * 1024);
+    if (mb >= 1024) return '${(mb / 1024).toStringAsFixed(2)} GB';
+    return '${mb.toStringAsFixed(1)} MB';
+  }
+
+  static String _formatLimit(int bytes) {
+    final mb = bytes / (1024 * 1024);
+    if (mb >= 1024) return '${(mb / 1024).round()} GB';
+    return '${mb.round()} MB';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraTokens.of(context);
+    final totalBytes = catalogBytes + audioBytes;
+    final safeMax = math.max(1, maxBytes);
+    final audioRatio = (audioBytes / safeMax).clamp(0.0, 1.0);
+    final catalogRatio =
+        (catalogBytes / safeMax).clamp(0.0, math.max(0.0, 1.0 - audioRatio));
+
+    return PanelCard(
+      padding: EdgeInsets.all(tokens.space.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                _formatSize(totalBytes),
+                style: tokens.typo.heading.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: tokens.colors.textPrimary,
+                ),
+              ),
+              SizedBox(width: tokens.space.xs + tokens.space.xxs),
+              Text(
+                '/ ${_formatLimit(maxBytes)}',
+                style: tokens.typo.caption.copyWith(
+                  color: tokens.colors.textTertiary,
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: tokens.space.md),
+          ClipRRect(
+            borderRadius: tokens.shape.rPill,
+            child: SizedBox(
+              height: 8,
+              child: ColoredBox(
+                color: tokens.colors.surfaceSunken,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final full = constraints.maxWidth;
+                    return Row(
+                      children: [
+                        if (audioRatio > 0)
+                          SizedBox(
+                            width: math.max(4, full * audioRatio),
+                            child: ColoredBox(color: tokens.colors.accent),
+                          ),
+                        if (catalogRatio > 0)
+                          SizedBox(
+                            width: math.max(4, full * catalogRatio),
+                            child: ColoredBox(
+                              color: tokens.colors.accent.withValues(
+                                alpha: 0.36,
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+          SizedBox(height: tokens.space.md),
+          Wrap(
+            spacing: tokens.space.lg,
+            runSpacing: tokens.space.xs,
+            children: [
+              _UsageLegend(
+                color: tokens.colors.accent,
+                label: '音频 ${_formatSize(audioBytes)}',
+              ),
+              _UsageLegend(
+                color: tokens.colors.accent.withValues(alpha: 0.36),
+                label: '目录与封面 ${_formatSize(catalogBytes)}',
+              ),
+            ],
           ),
         ],
       ),
     );
+  }
+}
+
+class _UsageLegend extends StatelessWidget {
+  const _UsageLegend({required this.color, required this.label});
+
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraTokens.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox.square(
+          dimension: 8,
+          child: DecoratedBox(
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+        ),
+        SizedBox(width: tokens.space.xs + tokens.space.xxs),
+        Text(
+          label,
+          style: tokens.typo.caption.copyWith(
+            color: tokens.colors.textSecondary,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _StorageCleanRow extends StatelessWidget {
+  const _StorageCleanRow({
+    required this.title,
+    required this.sizeText,
+    required this.disabled,
+    required this.onClear,
+  });
+
+  final String title;
+  final String sizeText;
+  final bool disabled;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraTokens.of(context);
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: tokens.space.sm),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: tokens.typo.body.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: tokens.colors.textPrimary,
+                  ),
+                ),
+                SizedBox(height: tokens.space.xxs),
+                Text(
+                  sizeText,
+                  style: tokens.typo.caption.copyWith(
+                    color: tokens.colors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: '清理$title',
+            icon: Icon(
+              Icons.delete_outline_rounded,
+              color: disabled
+                  ? tokens.colors.textTertiary
+                  : tokens.colors.textSecondary,
+            ),
+            onPressed: disabled ? null : onClear,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 3 列等宽缓存上限网格，避免末项孤儿换行。
+class _LimitGrid extends StatelessWidget {
+  const _LimitGrid({
+    required this.options,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final List<String> options;
+  final String selected;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = NoraTokens.of(context);
+    final rows = <Widget>[];
+    for (var i = 0; i < options.length; i += 3) {
+      if (i > 0) rows.add(SizedBox(height: tokens.space.sm));
+      rows.add(
+        Row(
+          children: [
+            for (var j = 0; j < 3; j++) ...[
+              if (j > 0) SizedBox(width: tokens.space.sm),
+              Expanded(
+                child: i + j < options.length
+                    ? NoraGlassPillButton(
+                        label: options[i + j],
+                        selected: options[i + j] == selected,
+                        fullWidth: true,
+                        lite: true,
+                        enableBlur: false,
+                        height: 38,
+                        padding: EdgeInsets.zero,
+                        textStyle: tokens.typo.caption.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                        onTap: () => onChanged(options[i + j]),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+    return Column(mainAxisSize: MainAxisSize.min, children: rows);
   }
 }
 

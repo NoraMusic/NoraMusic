@@ -196,10 +196,28 @@ class _ThemedAppState extends ConsumerState<_ThemedApp> {
                 child: page,
               );
         return Consumer(
-          builder: (context, ref, child) => NoraGlassEffectsScope(
-            enabled: ref.watch(settingsProvider.select((s) => s.frostedGlass)),
-            child: child!,
-          ),
+          builder: (context, ref, child) {
+            final frostedGlass = ref.watch(
+              settingsProvider.select((s) => s.frostedGlass),
+            );
+            final fontScale = ref.watch(
+              settingsProvider.select((s) => s.fontScale),
+            );
+            Widget content = NoraGlassEffectsScope(
+              enabled: frostedGlass,
+              child: child!,
+            );
+            if ((fontScale - 1.0).abs() > 0.001) {
+              final media = MediaQuery.of(context);
+              content = MediaQuery(
+                data: media.copyWith(
+                  textScaler: _ScaledTextScaler(media.textScaler, fontScale),
+                ),
+                child: content,
+              );
+            }
+            return content;
+          },
           child: NoraShimmerScope(
             child: !isIOS && kDebugMode && widget.enableDebugConsole
                 ? _LogarteHost(child: hosted)
@@ -633,4 +651,27 @@ class _NoraScrollBehavior extends MaterialScrollBehavior {
   @override
   ScrollPhysics getScrollPhysics(BuildContext context) =>
       const BouncingScrollPhysics(decelerationRate: ScrollDecelerationRate.normal);
+}
+
+/// 在系统原有 [TextScaler] 基础上叠乘应用内字号偏好，保留系统辅助功能缩放。
+class _ScaledTextScaler extends TextScaler {
+  const _ScaledTextScaler(this.base, this.multiplier);
+
+  final TextScaler base;
+  final double multiplier;
+
+  @override
+  double scale(double fontSize) => base.scale(fontSize) * multiplier;
+
+  @override
+  double get textScaleFactor => base.scale(14.0) / 14.0 * multiplier;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _ScaledTextScaler &&
+      other.base == base &&
+      other.multiplier == multiplier;
+
+  @override
+  int get hashCode => Object.hash(base, multiplier);
 }

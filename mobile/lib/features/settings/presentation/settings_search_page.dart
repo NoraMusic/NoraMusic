@@ -175,7 +175,7 @@ const settingsSearchIndex = <SettingsSearchItem>[
     title: '导航与交互',
     group: '导航与交互',
     route: '/settings/navigation',
-    keywords: '导航 手势 预加载 滑动',
+    keywords: '导航 手势 滑动 字号',
     icon: Icons.tune,
   ),
   SettingsSearchItem(

@@ -36,6 +36,7 @@ import 'package:noramusic/features/settings/presentation/appearance_pages.dart';
 import 'package:noramusic/features/settings/presentation/settings_search_page.dart';
 import 'package:noramusic/features/theme_store/presentation/theme_store_page.dart';
 import 'package:noramusic/features/settings/presentation/nav_settings_page.dart';
+import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:noramusic/features/settings/presentation/system_pages.dart';
 import 'package:noramusic/features/settings/presentation/remaining_pages.dart';
 import 'package:noramusic/features/settings/presentation/missing_pages.dart';
@@ -209,7 +210,7 @@ class AppRouter {
               _buildTabShell(state, navigationShell),
           navigatorContainerBuilder: (_, navigationShell, children) =>
               _AnimatedBranchContainer(
-                currentIndex: navigationShell.currentIndex,
+                navigationShell: navigationShell,
                 children: children,
               ),
           branches: [
@@ -1069,22 +1070,33 @@ class _HomeTabShellState extends ConsumerState<_HomeTabShell> {
 
 /// 保留各分支的导航栈、滚动位置和 Hero，切 Tab 时直接切换而不套整页 Opacity saveLayer，
 /// 避免 Android Impeller 上叠加 ImageFiltered/BackdropFilter 时出现整页图片闪烁与重影。
-class _AnimatedBranchContainer extends StatefulWidget {
+/// 当「首页左右滑动」开启且当前处于主 Tab 根页面时，支持左右滑动切换 Tab。
+class _AnimatedBranchContainer extends ConsumerStatefulWidget {
   const _AnimatedBranchContainer({
-    required this.currentIndex,
+    required this.navigationShell,
     required this.children,
   });
 
-  final int currentIndex;
+  final StatefulNavigationShell navigationShell;
   final List<Widget> children;
 
   @override
-  State<_AnimatedBranchContainer> createState() =>
+  ConsumerState<_AnimatedBranchContainer> createState() =>
       _AnimatedBranchContainerState();
 }
 
-class _AnimatedBranchContainerState extends State<_AnimatedBranchContainer> {
+class _AnimatedBranchContainerState
+    extends ConsumerState<_AnimatedBranchContainer> {
+  static const _edgeExclusion = 24.0;
+  static const _swipeDistanceThreshold = 64.0;
+  static const _swipeVelocityThreshold = 420.0;
+  static const _maxPreviewShift = 18.0;
+
   late final List<HeroController> _heroControllers;
+  bool _trackingSwipe = false;
+  double _dragDelta = 0.0;
+
+  int get _currentIndex => widget.navigationShell.currentIndex;
 
   @override
   void initState() {
@@ -1106,6 +1118,11 @@ class _AnimatedBranchContainerState extends State<_AnimatedBranchContainer> {
         _heroControllers.removeLast().dispose();
       }
     }
+    if (oldWidget.navigationShell.currentIndex != _currentIndex &&
+        _dragDelta != 0.0) {
+      _dragDelta = 0.0;
+      _trackingSwipe = false;
+    }
   }
 
   @override
@@ -1116,11 +1133,81 @@ class _AnimatedBranchContainerState extends State<_AnimatedBranchContainer> {
     super.dispose();
   }
 
+  bool _canSwipeCurrentBranch() {
+    final branches = widget.navigationShell.route.branches;
+    if (_currentIndex < 0 || _currentIndex >= branches.length) return false;
+    final navigator = branches[_currentIndex].navigatorKey.currentState;
+    return navigator == null || !navigator.canPop();
+  }
+
+  void _onHorizontalDragStart(DragStartDetails details) {
+    final width = MediaQuery.sizeOf(context).width;
+    final dx = details.globalPosition.dx;
+    // 避开屏幕左右系统返回边缘，且仅在主 Tab 根页面启用。
+    if (dx < _edgeExclusion ||
+        dx > width - _edgeExclusion ||
+        !_canSwipeCurrentBranch()) {
+      _trackingSwipe = false;
+      return;
+    }
+    _trackingSwipe = true;
+    _dragDelta = 0.0;
+  }
+
+  void _onHorizontalDragUpdate(DragUpdateDetails details) {
+    if (!_trackingSwipe) return;
+    final nextDelta = _dragDelta + details.delta.dx;
+    final canGoNext = _currentIndex < widget.children.length - 1;
+    final canGoPrev = _currentIndex > 0;
+    final clamped = nextDelta.clamp(
+      canGoNext ? -180.0 : 0.0,
+      canGoPrev ? 180.0 : 0.0,
+    );
+    if ((clamped - _dragDelta).abs() > 0.5) {
+      setState(() => _dragDelta = clamped);
+    }
+  }
+
+  void _onHorizontalDragEnd(DragEndDetails details) {
+    if (!_trackingSwipe) return;
+    final delta = _dragDelta;
+    final velocity = details.primaryVelocity ?? 0.0;
+    _trackingSwipe = false;
+    if (_dragDelta != 0.0) {
+      setState(() => _dragDelta = 0.0);
+    }
+
+    int? target;
+    if ((delta <= -_swipeDistanceThreshold ||
+            velocity <= -_swipeVelocityThreshold) &&
+        _currentIndex < widget.children.length - 1) {
+      target = _currentIndex + 1;
+    } else if ((delta >= _swipeDistanceThreshold ||
+            velocity >= _swipeVelocityThreshold) &&
+        _currentIndex > 0) {
+      target = _currentIndex - 1;
+    }
+    if (target != null) {
+      widget.navigationShell.goBranch(target);
+    }
+  }
+
+  void _onHorizontalDragCancel() {
+    if (!_trackingSwipe && _dragDelta == 0.0) return;
+    _trackingSwipe = false;
+    setState(() => _dragDelta = 0.0);
+  }
+
   @override
   Widget build(BuildContext context) {
     final canvas = NoraTokens.of(context).colors.canvas;
+    final homeSwipe = ref.watch(settingsProvider.select((s) => s.homeSwipe));
+    final previewShift = (_dragDelta * 0.14).clamp(
+      -_maxPreviewShift,
+      _maxPreviewShift,
+    );
 
-    return ClipRect(
+    Widget content = ClipRect(
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -1128,19 +1215,37 @@ class _AnimatedBranchContainerState extends State<_AnimatedBranchContainer> {
             _buildBranch(
               index: i,
               canvas: canvas,
+              shiftX: i == _currentIndex ? previewShift : 0.0,
               child: widget.children[i],
             ),
         ],
       ),
     );
+
+    if (homeSwipe && widget.children.length > 1) {
+      content = GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onHorizontalDragStart: _onHorizontalDragStart,
+        onHorizontalDragUpdate: _onHorizontalDragUpdate,
+        onHorizontalDragEnd: _onHorizontalDragEnd,
+        onHorizontalDragCancel: _onHorizontalDragCancel,
+        child: content,
+      );
+    }
+    return content;
   }
 
   Widget _buildBranch({
     required int index,
     required Color canvas,
+    required double shiftX,
     required Widget child,
   }) {
-    final isCurrent = index == widget.currentIndex;
+    final isCurrent = index == _currentIndex;
+    Widget page = ColoredBox(color: canvas, child: child);
+    if (shiftX != 0.0) {
+      page = Transform.translate(offset: Offset(shiftX, 0), child: page);
+    }
 
     return Offstage(
       offstage: !isCurrent,
@@ -1154,9 +1259,7 @@ class _AnimatedBranchContainerState extends State<_AnimatedBranchContainer> {
               excluding: !isCurrent,
               child: HeroControllerScope(
                 controller: _heroControllers[index],
-                child: RepaintBoundary(
-                  child: ColoredBox(color: canvas, child: child),
-                ),
+                child: RepaintBoundary(child: page),
               ),
             ),
           ),
