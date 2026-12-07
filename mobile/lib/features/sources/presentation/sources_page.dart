@@ -401,13 +401,18 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                             onToggle: (value) => _toggleRecord(record, value),
                             onRetry: () => _retry(record),
                             onLog: () => _showLog(record),
-                            onUpdate: state.updateNotices[record.id] == null
-                                ? null
-                                : () => showSourceUpdateDialog(
-                                    context: context,
-                                    ref: ref,
-                                    notice: state.updateNotices[record.id]!,
-                                  ),
+                            onUpdate: () {
+                              final notice = state.updateNotices[record.id];
+                              if (notice != null) {
+                                showSourceUpdateDialog(
+                                  context: context,
+                                  ref: ref,
+                                  notice: notice,
+                                );
+                              } else {
+                                _notify('当前已是最新版本');
+                              }
+                            },
                             onDelete: () => _delete(record),
                           ),
                         ),
@@ -776,6 +781,13 @@ class _CustomSourceCard extends StatelessWidget {
                   icon: Icons.system_update_alt_rounded,
                   color: tokens.colors.accent,
                   onPressed: busy ? null : onUpdate,
+                ),
+              ] else if (enabled) ...[
+                const SizedBox(width: 8),
+                _SourceAction(
+                  label: '检查更新',
+                  icon: Icons.system_update_alt_rounded,
+                  onPressed: busy || isTransitioning ? null : onUpdate,
                 ),
               ],
               if (failed) ...[
