@@ -13,7 +13,6 @@ import 'package:noramusic/features/settings/presentation/settings_state.dart';
 import 'package:noramusic/theme/app_theme.dart';
 import 'package:noramusic/theme/builtin/nora_light_theme.dart';
 import 'package:noramusic/theme/tokens/color_tokens.dart';
-import 'package:noramusic/theme/tokens/component_tokens.dart';
 import 'package:noramusic/theme/tokens/theme_tokens.dart';
 import 'package:noramusic/designsystem/view_states.dart';
 import 'package:noramusic/designsystem/skeleton/nora_skeleton.dart';
@@ -262,58 +261,7 @@ class _ThemedAppState extends ConsumerState<_ThemedApp> {
         rankThird: light.colors.rankThird,
         favorite: light.colors.favorite,
       ),
-      player: NoraPlayerTokens(
-        backgroundOverlayOpacity: 0.55,
-        // 复制其他 player token 参数
-        coverRadius: light.player.coverRadius,
-        coverMaxInset: light.player.coverMaxInset,
-        coverSize: light.player.coverSize,
-        titleGap: light.player.titleGap,
-        controlGap: light.player.controlGap,
-        playButtonSize: light.player.playButtonSize,
-        sideButtonSize: light.player.sideButtonSize,
-        playIconSize: light.player.playIconSize,
-        sideIconSize: light.player.sideIconSize,
-        progressThickness: light.player.progressThickness,
-        thumbSize: light.player.thumbSize,
-        backdropOpacity: light.player.backdropOpacity,
-        backdropBlurSigma: light.player.backdropBlurSigma,
-        playButtonShadowBlur: light.player.playButtonShadowBlur,
-        playButtonShadowOffsetY: light.player.playButtonShadowOffsetY,
-        playButtonShadowOpacity: light.player.playButtonShadowOpacity,
-        topBarHeight: light.player.topBarHeight,
-        topBarPaddingH: light.player.topBarPaddingH,
-        topBarPaddingTop: light.player.topBarPaddingTop,
-        topBarPaddingBottom: light.player.topBarPaddingBottom,
-        backgroundBlurIntensity: light.player.backgroundBlurIntensity,
-        darkBackgroundBase: light.player.darkBackgroundBase,
-        lightBackgroundBase: light.player.lightBackgroundBase,
-        haloEnabled: light.player.haloEnabled,
-        haloDuration: light.player.haloDuration,
-        haloBlur: light.player.haloBlur,
-        haloOpacity: light.player.haloOpacity,
-        haloSize: light.player.haloSize,
-        breathEnabled: light.player.breathEnabled,
-        breathDuration: light.player.breathDuration,
-        breathScale: light.player.breathScale,
-        coverBorderRadius: light.player.coverBorderRadius,
-        coverShadowBlur: light.player.coverShadowBlur,
-        coverShadowOpacity: light.player.coverShadowOpacity,
-        lyricsBackgroundBlur: light.player.lyricsBackgroundBlur,
-        lyricsDarkOverlayStart: light.player.lyricsDarkOverlayStart,
-        lyricsDarkOverlayEnd: light.player.lyricsDarkOverlayEnd,
-        lyricsLightOverlayStart: light.player.lyricsLightOverlayStart,
-        lyricsLightOverlayEnd: light.player.lyricsLightOverlayEnd,
-        lyricsTopBarHeight: light.player.lyricsTopBarHeight,
-        lyricsTopButtonSize: light.player.lyricsTopButtonSize,
-        lyricsTopButtonMargin: light.player.lyricsTopButtonMargin,
-        lyricsTopButtonIconSize: light.player.lyricsTopButtonIconSize,
-        lyricsTitleFontSize: light.player.lyricsTitleFontSize,
-        lyricsFontSizeSmall: light.player.lyricsFontSizeSmall,
-        lyricsFontSizeMedium: light.player.lyricsFontSizeMedium,
-        lyricsFontSizeLarge: light.player.lyricsFontSizeLarge,
-        scene: light.player.scene,
-      ),
+      player: light.player.copyWith(backgroundOverlayOpacity: 0.55),
     );
   }
 }

@@ -213,6 +213,7 @@ class NoraHorizontalFadeEdge extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!showFade) return child;
     final tokens = NoraThemeTokens.of(context);
+    if (tokens.backgroundImage != null) return child;
     final canvas = tokens.colors.canvas;
     final width = fadeWidth ?? tokens.space.xxl;
     return Stack(

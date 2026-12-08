@@ -49,6 +49,7 @@ class PlayerBackdrop extends ConsumerWidget {
     this.fallbackImage,
     this.animate = true,
     this.imageOpacity = 1,
+    this.darkBackdrop,
   });
 
   /// 背景舞台配置(模式、主题色、流光与图片参数),来自主题 token。
@@ -70,10 +71,14 @@ class PlayerBackdrop extends ConsumerWidget {
   /// 主题/个性化背景图的不透明度;封面背景模式不受此值影响。
   final double imageOpacity;
 
+  /// 是否使用深色遮罩（用于 `foreground: light` 的浅色主题跳过浅色雾霾光晕）。
+  final bool? darkBackdrop;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final effectiveDarkBackdrop = darkBackdrop ?? isDark;
     final gradient = _SoftGradient(colors: colors);
     final themeColors = spec.colors.map(Color.new).toList();
     final staticBackground = switch (spec.mode) {
@@ -130,9 +135,10 @@ class PlayerBackdrop extends ConsumerWidget {
       children: [
         base,
         DecoratedBox(decoration: BoxDecoration(gradient: overlay)),
-        if (!isDark &&
+        if (!effectiveDarkBackdrop &&
             spec.mode != PlayerBackgroundMode.coverFocus &&
-            spec.mode != PlayerBackgroundMode.coverOnly)
+            spec.mode != PlayerBackgroundMode.coverOnly &&
+            spec.mode != PlayerBackgroundMode.image)
           const IgnorePointer(child: _MistyBlueAmbientGlow()),
       ],
     );

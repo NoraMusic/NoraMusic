@@ -382,6 +382,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
         ),
         blur: blur,
         imageOpacity: tokens.backgroundImageOpacity,
+        darkBackdrop: darkBackdrop,
         image: cover,
         fallbackImage: originalCover,
         animate: playing && animate,
