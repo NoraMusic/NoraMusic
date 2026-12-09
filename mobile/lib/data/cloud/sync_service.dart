@@ -386,7 +386,7 @@ class SyncNotifier extends Notifier<SyncSettings> {
     check();
     await queue.flush();
     check();
-    final known = <String>{};
+    final known = <String, SyncEntity>{};
     final remoteEntities = <SyncEntity>[];
     for (final entity in entities) {
       final type = entity['entityType'];
@@ -395,7 +395,7 @@ class SyncNotifier extends Notifier<SyncSettings> {
       if (type is! String || id is! String || payload is! Map) continue;
       try {
         final remote = SyncEntity(type, id, Map<String, dynamic>.from(payload));
-        known.add(remote.key);
+        known[remote.key] = remote;
         remoteEntities.add(remote);
       } catch (_) {
         // 远端单个实体损坏时保留本地数据，并继续同步其它实体。
@@ -406,7 +406,7 @@ class SyncNotifier extends Notifier<SyncSettings> {
       final id = tombstone['entityId'];
       if (type is String && id is String) {
         final remote = SyncEntity(type, id, {'deleted': true});
-        known.add(remote.key);
+        known[remote.key] = remote;
         remoteEntities.add(remote);
       }
     }
@@ -433,7 +433,7 @@ class SyncNotifier extends Notifier<SyncSettings> {
     }
     remoteEntities
       ..clear()
-      ..addAll(overlay.values);
+      ..addAll(withSyncLxBindings(overlay));
     final playerEntities = remoteEntities.where((entity) =>
         entity.type == 'favorite' || entity.type == 'recent' || entity.type.startsWith('player.')).toList();
     if (playerEntities.isNotEmpty) {
@@ -451,11 +451,18 @@ class SyncNotifier extends Notifier<SyncSettings> {
     }
     final playlistEntities = remoteEntities.where((entity) => entity.type == 'library-playlist').toList();
     if (playlistEntities.isNotEmpty || tombstones.any((item) => item['entityType'] == 'library-playlist')) {
+      final playlists = ref.read(libraryPersistenceProvider).load().playlists;
+      final localPayloads = <String, Object?>{
+        for (final playlist in playlists)
+          for (final track in playlist.tracks)
+            if (track.providerPayload != null)
+              track.key.toString(): storeLibraryTrack(track)['providerPayload'],
+      };
       await ref.read(libraryProvider.notifier).applyRemoteDocument({
         'version': 1,
         'playlists': [
           for (final entity in playlistEntities)
-            if (entity.payload['deleted'] != true) entity.payload,
+            if (entity.payload['deleted'] != true) syncedPlaylistPayload(entity, localPayloads),
         ],
       }, check: check);
     }
@@ -517,7 +524,7 @@ class SyncNotifier extends Notifier<SyncSettings> {
   }
 
   Future<void> _queueMissingLocalSnapshots(
-    Set<String> remote,
+    Map<String, SyncEntity> remote,
     String partition,
     void Function() check,
   ) async {
@@ -545,9 +552,13 @@ class SyncNotifier extends Notifier<SyncSettings> {
         };
     Future<void> enqueueMissing(Iterable<SyncEntity> entities) async {
       for (final entity in entities) {
-        if (remote.contains(entity.key) || !pendingKeys.add(entity.key)) {
-          continue;
-        }
+        if (remote.containsKey(entity.key)) continue;
+        final collection = switch (entity.type) {
+          'favorite-lx' => remote['favorite/${entity.id}'],
+          'library-playlist-lx' => remote['library-playlist/${entity.id}'],
+          _ => null,
+        };
+        if (collection?.payload['deleted'] == true || !pendingKeys.add(entity.key)) continue;
         check();
         await store.enqueueOperation(
           operationId: const Uuid().v4(),

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:noramusic/core/services/service_support.dart';
+import 'package:noramusic/data/cloud/sync_lx_bindings.dart';
 import 'package:noramusic/domain/models/shared_track_snapshot.dart';
 
 /// 以实体为单位同步，独立设备的新增内容互不覆盖；删除使用同一实体 ID。
@@ -58,7 +59,14 @@ Map<String, SyncEntity> projectSyncEntities(
       final raw = tracks[id];
       if (raw == null) continue;
       final track = syncTrack(raw);
-      if (track != null) add('favorite', id as String, {'track': track});
+      if (track != null) {
+        final key = track['key'] as String;
+        add('favorite', key, {'track': track});
+        final binding = projectSyncLxBinding(raw);
+        if (binding != null) {
+          add('favorite-lx', key, {'lxBindings': {key: binding}});
+        }
+      }
     }
     for (final field in const ['artists', 'collections', 'playlists']) {
       for (final name in value[field] as List? ?? const []) {
@@ -81,6 +89,15 @@ Map<String, SyncEntity> projectSyncEntities(
     }
   } else if (document == 'state') {
     for (final raw in objects(value['playlists'])) {
+      final tracks = <Map<String, dynamic>>[];
+      final bindings = <String, Map<String, dynamic>>{};
+      for (final item in objects(raw['tracks'])) {
+        final track = syncTrack(item);
+        if (track == null) continue;
+        tracks.add(track);
+        final binding = projectSyncLxBinding(item);
+        if (binding != null) bindings[track['key'] as String] = binding;
+      }
       add('library-playlist', raw['id'] as String, {
         'id': raw['id'],
         'title': raw['title'],
@@ -89,11 +106,11 @@ Map<String, SyncEntity> projectSyncEntities(
         if (raw['coverUrl'] != null &&
             const ['http', 'https'].contains(Uri.parse(raw['coverUrl'] as String).scheme))
           'coverUrl': raw['coverUrl'],
-        'tracks': [
-          for (final track in objects(raw['tracks']))
-            ?syncTrack(track),
-        ],
+        'tracks': tracks,
       });
+      if (bindings.isNotEmpty) {
+        add('library-playlist-lx', raw['id'] as String, {'lxBindings': bindings});
+      }
     }
   } else if (document == 'together-recents') {
     for (final raw in objects(value['refs'])) {
@@ -130,6 +147,37 @@ Map<String, SyncEntity> projectSyncEntities(
 bool sameSyncPayload(Map<String, dynamic>? a, Map<String, dynamic>? b) =>
     jsonEncode(a) == jsonEncode(b);
 
+/// The LX records use the same collection IDs and can be backfilled independently.
+Iterable<SyncEntity> withSyncLxBindings(Map<String, SyncEntity> entities) sync* {
+  for (final entity in entities.values) {
+    if (entity.type == 'favorite' || entity.type == 'library-playlist') {
+      final bindings = entities['${entity.type}-lx/${entity.id}']?.payload['lxBindings'];
+      if (bindings is Map) {
+        yield SyncEntity(entity.type, entity.id, {...entity.payload, 'lxBindings': bindings});
+        continue;
+      }
+    }
+    yield entity;
+  }
+}
+
+Map<String, dynamic> syncedPlaylistPayload(
+  SyncEntity entity,
+  Map<String, Object?> localPayloads,
+) {
+  final tracks = entity.payload['tracks'];
+  final bindings = entity.payload['lxBindings'];
+  if (tracks is! List) return entity.payload;
+  Map<String, dynamic> restore(Map track) => restoreSyncLxBinding({
+    ...Map<String, dynamic>.from(track),
+    'providerPayload': ?localPayloads[track['key']],
+  }, bindings);
+  return {
+    ...entity.payload,
+    'tracks': [for (final track in tracks) restore(track as Map)],
+  };
+}
+
 /// 将账号镜像投影回当前设备的库格式；本机文件曲目与平台解析信息保留。
 Map<String, dynamic> syncedPlayerDocument(
   Iterable<SyncEntity> entities,
@@ -156,7 +204,10 @@ Map<String, dynamic> syncedPlayerDocument(
   for (final entity in entities) {
     if (entity.payload['deleted'] == true) continue;
     if (entity.type == 'favorite') {
-      favorites[entity.id] = restore(Map<String, dynamic>.from(entity.payload['track'] as Map));
+      favorites[entity.id] = restoreSyncLxBinding(
+        restore(Map<String, dynamic>.from(entity.payload['track'] as Map)),
+        entity.payload['lxBindings'],
+      );
     } else if (entity.type == 'recent') {
       recents.add(entity);
     } else if (entity.type.startsWith('player.')) {
