@@ -145,6 +145,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
 
   /// 同名不同哈希冲突时二次确认：同意则提交替换，否则取消并清理暂存文件。
   Future<void> _confirmReplacement(SourceImportResult result) async {
+    final manager = ref.read(sourceManagerProvider.notifier).manager;
     final conflictName = result.conflict?.displayName ?? '同名音源';
     final newName = result.draft?.displayName ?? '新脚本';
     final ok = await showDialog<bool>(
@@ -167,15 +168,21 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
         ],
       ),
     );
+    if (ok != true) {
+      await manager.cancelPendingReplacement(result);
+      return;
+    }
+    final replacement = await manager.confirmPendingReplacement(result);
     if (!mounted) return;
-    final manager = ref.read(sourceManagerProvider.notifier).manager;
-    if (ok == true) {
-      await manager.confirmPendingReplacement();
-      if (!mounted) return;
-      final error = ref.read(sourceManagerProvider).importError;
-      _notify(error?.message ?? '已替换音源', isError: error != null);
+    final state = manager.state;
+    if (replacement == null) {
+      _notify(state.importError?.message ?? '替换音源未完成，请重试', isError: true);
+    } else if (state.active.scriptId != replacement.id) {
+      _notify('已替换音源');
+    } else if (state.active.isReady) {
+      _notify('已替换并启用音源');
     } else {
-      await manager.cancelPendingReplacement();
+      _notify(state.active.error?.message ?? '已替换音源，启用失败', isError: true);
     }
   }
 

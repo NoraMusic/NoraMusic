@@ -76,13 +76,11 @@ Future<void> showSourceUpdateDialog({
     case SourceImportStatus.imported:
       final imported = result.record;
       if (imported != null) {
+        _showNoticeSnackBar(context, '正在启用新版音源…');
         await manager.activate(imported);
-      }
-      if (context.mounted) {
-        _showNoticeSnackBar(
-          context,
-          '已更新并导入「${imported?.displayName ?? notice.scriptName}」',
-        );
+        if (context.mounted) {
+          _showUpgradeActivationResult(context, imported, manager.state);
+        }
       }
     case SourceImportStatus.existingSameHash:
       _showNoticeSnackBar(context, '当前已是最新音源脚本');
@@ -339,6 +337,7 @@ Future<void> _confirmUpgradeReplacement(
   WidgetRef ref,
   SourceImportResult result,
 ) async {
+  final manager = ref.read(sourceManagerProvider.notifier).manager;
   final conflictName = result.conflict?.displayName ?? '同名音源';
   final newName = result.draft?.displayName ?? '新脚本';
   final ok = await showDialog<bool>(
@@ -361,20 +360,44 @@ Future<void> _confirmUpgradeReplacement(
       ],
     ),
   );
-  if (!context.mounted) return;
-  final manager = ref.read(sourceManagerProvider.notifier).manager;
-  if (ok == true) {
-    await manager.confirmPendingReplacement();
-    if (!context.mounted) return;
-    final state = ref.read(sourceManagerProvider);
-    if (state.importError != null) {
-      _showNoticeSnackBar(context, state.importError!.message, isError: true);
-    } else {
-      _showNoticeSnackBar(context, '已替换为新版本音源');
-    }
-  } else {
-    await manager.cancelPendingReplacement();
+  if (ok != true) {
+    await manager.cancelPendingReplacement(result);
+    return;
   }
+  if (context.mounted) _showNoticeSnackBar(context, '正在启用新版音源…');
+  final replacement = await manager.confirmPendingReplacement(
+    result,
+    activateReplacement: true,
+  );
+  if (!context.mounted) return;
+  final state = manager.state;
+  if (replacement == null) {
+    _showNoticeSnackBar(
+      context,
+      state.importError?.message ?? '替换音源未完成，请重试',
+      isError: true,
+    );
+    return;
+  }
+  _showUpgradeActivationResult(context, replacement, state);
+}
+
+void _showUpgradeActivationResult(
+  BuildContext context,
+  SourceRecord record,
+  SourceManagerState state,
+) {
+  final active = state.active;
+  if (active.scriptId == record.id && active.isReady) {
+    _showNoticeSnackBar(context, '已更新并启用「${record.displayName}」');
+    return;
+  }
+  final error = active.scriptId == record.id ? active.error : null;
+  _showNoticeSnackBar(
+    context,
+    '新版音源已安装，启用失败。${error?.message ?? '请在音源管理中重试。'}',
+    isError: true,
+  );
 }
 
 void _showNoticeSnackBar(

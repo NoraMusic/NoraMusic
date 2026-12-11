@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:noramusic/domain/models/request_scope.dart';
 import 'package:noramusic/domain/models/runtime_bridge.dart';
 import 'package:noramusic/domain/models/song_key.dart';
 import 'package:noramusic/domain/models/source_record.dart';
@@ -73,8 +75,10 @@ void main() {
     late _FakeFileStore fileStore;
     late SourceManagerNotifier notifier;
     late SourceRecord record;
+    late Map<String, dynamic>? savedSelection;
 
     setUp(() {
+      savedSelection = null;
       record = SourceRecord(
         id: SourceScriptId('22222222-2222-4222-8222-222222222222'),
         displayName: '聆澜音源(赞助版)',
@@ -96,7 +100,9 @@ void main() {
           fileStore: fileStore,
           recordStore: store,
         ),
+        onlineSource: _FakeOnlineSource(record.displayName),
         fileStore: fileStore,
+        saveSelection: (value) async => savedSelection = value,
       );
     });
 
@@ -104,6 +110,51 @@ void main() {
       notifier.dispose();
       gateway.close();
     });
+
+    test('replaces the enabled source and saves the new selection', () async {
+      await notifier.start();
+      await notifier.activate(record);
+      final generation = notifier.active.runtimeGeneration;
+
+      final staged = await notifier.importFromUrl(
+        Uri.parse('https://source.example.com/new.js'),
+      );
+      expect(staged?.status, SourceImportStatus.needsConfirmation);
+      expect(notifier.active.scriptId, record.id);
+
+      final replacement = await notifier.confirmPendingReplacement(staged!);
+
+      expect(replacement?.scriptVersion, 'v9.0.2');
+      expect(await store.byId(record.id), isNull);
+      expect(notifier.state.records.single.id, replacement!.id);
+      expect(notifier.active.isReady, isTrue);
+      expect(notifier.active.scriptId, replacement.id);
+      expect(notifier.active.runtimeGeneration, greaterThan(generation));
+      expect(savedSelection, {
+        'id': replacement.id.value,
+        'sha': replacement.scriptSha256,
+      });
+    });
+
+    test(
+      'explicit upgrade enables a replacement even if the old source is off',
+      () async {
+        await notifier.start();
+        final staged = await notifier.importFromUrl(
+          Uri.parse('https://source.example.com/new.js'),
+        );
+        expect(staged?.status, SourceImportStatus.needsConfirmation);
+
+        final replacement = await notifier.confirmPendingReplacement(
+          staged!,
+          activateReplacement: true,
+        );
+
+        expect(replacement, isNotNull);
+        expect(notifier.active.isReady, isTrue);
+        expect(notifier.active.scriptId, replacement!.id);
+      },
+    );
 
     test('records active updateAlert, ignores stale generation, and supports dismiss/delete', () async {
       await notifier.start();
@@ -319,4 +370,27 @@ final class _FakeFileStore implements ScriptFileStore {
 final class _NoopFileSource implements ScriptFileSource {
   @override
   Future<PickedScript?> pick() async => null;
+}
+
+final class _FakeOnlineSource implements OnlineScriptSource {
+  const _FakeOnlineSource(this.name);
+
+  final String name;
+
+  @override
+  Future<PickedScript> fetch(
+    Uri uri, {
+    required CancellationSignal cancellation,
+  }) async => PickedScript(
+    fileName: 'new.js',
+    bytes: Uint8List.fromList(
+      utf8.encode('''
+/**
+ * @name $name
+ * @version v9.0.2
+ */
+const source = {};
+'''),
+    ),
+  );
 }

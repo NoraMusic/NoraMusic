@@ -335,61 +335,80 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     );
   }
 
-  /// 用户确认同名替换：提交新记录、删除旧记录与旧文件。
-  Future<void> confirmPendingReplacement() async {
-    final pending = _state.pendingReplacement;
-    if (pending == null || _state.busy) return;
+  /// 提交同名替换。升级或替换当前音源时，接着激活新记录。
+  Future<SourceRecord?> confirmPendingReplacement(
+    SourceImportResult pending, {
+    bool activateReplacement = false,
+  }) async {
+    if (_disposed || _state.busy || pending != _state.pendingReplacement) {
+      return null;
+    }
     final draft = pending.draft;
     final conflict = pending.conflict;
     final fileName = pending.pendingFileName;
     if (draft == null || conflict == null || fileName == null) {
       _emit(_state.copyWith(clearPendingReplacement: true));
-      return;
+      return null;
     }
-    _emit(_state.copyWith(busy: true));
+    final shouldActivate =
+        activateReplacement || _state.active.scriptId == conflict.id;
+    _emit(_state.copyWith(busy: true, clearImportError: true));
     try {
       final replacement = await importer.confirmReplacement(
         draft: draft,
         pendingFileName: fileName,
         conflict: conflict,
       );
+      if (_disposed) return null;
       diagnostics.record('脚本替换', '替换完成', scriptId: replacement.id.value);
-      final records = await recordStore.loadAll();
       final nextNotices = Map<SourceScriptId, SourceUpdateNotice>.of(
         _state.updateNotices,
       )..remove(conflict.id);
       if (_dismissedUpdates.remove(conflict.id.value) != null) {
         unawaited(_persistDismissedUpdates());
       }
-      _emit(
-        _state.copyWith(
-          records: records,
-          busy: false,
-          clearPendingReplacement: true,
-          updateNotices: Map.unmodifiable(nextNotices),
-        ),
+      final next = _state.copyWith(
+        records: [
+          replacement,
+          ..._state.records.where((record) => record.id != conflict.id),
+        ],
+        clearPendingReplacement: true,
+        updateNotices: Map.unmodifiable(nextNotices),
       );
+      if (shouldActivate) {
+        await _activate(replacement, next);
+        if (_state.active.scriptId == replacement.id &&
+            _state.isTransitioning) {
+          await _runtimeRecovery;
+        }
+      } else {
+        _emit(next.copyWith(busy: false));
+      }
+      return replacement;
     } catch (e) {
+      final error = _toAppError(e, '替换音源失败');
       diagnostics.record(
         '脚本替换',
         '替换失败',
         scriptId: conflict.id.value,
-        error: _toAppError(e, '替换音源失败'),
+        error: error,
       );
       _emit(
         _state.copyWith(
           busy: false,
           clearPendingReplacement: true,
-          importError: _toAppError(e, '替换音源失败'),
+          importError: error,
         ),
       );
+      return null;
     }
   }
 
   /// 用户取消替换：删除暂存文件，保留旧记录。
-  Future<void> cancelPendingReplacement() async {
-    final pending = _state.pendingReplacement;
-    if (pending == null || _state.busy) return;
+  Future<void> cancelPendingReplacement(SourceImportResult pending) async {
+    if (_disposed || _state.busy || pending != _state.pendingReplacement) {
+      return;
+    }
     final fileName = pending.pendingFileName;
     _emit(_state.copyWith(busy: true));
     try {
@@ -441,21 +460,30 @@ final class SourceManagerNotifier implements ActiveSourceRuntime {
     if (_disposed || _state.loading || _state.busy || _state.isTransitioning) {
       return;
     }
+    await _activate(record, _state);
+  }
+
+  /// 替换流程持有 busy 标记，可直接进入握手，不在两个操作之间解锁。
+  Future<void> _activate(SourceRecord record, SourceManagerState next) async {
     _sourceIntent++;
     _runtimeRecovery = null;
     _recoveryFrom = null;
     registry.invalidateAll();
-    final pending = _state.active.phase == ActiveSourcePhase.ready
-        ? _state.active.beginSwitch(
+    // 提交替换期间若旧脚本开始自动恢复，新代次会使该恢复失效。
+    final active = next.isTransitioning
+        ? next.active.deactivate()
+        : next.active;
+    final pending = active.isReady
+        ? active.beginSwitch(
             scriptId: record.id,
             scriptSha256: record.scriptSha256,
           )
-        : _state.active.beginActivation(
+        : active.beginActivation(
             scriptId: record.id,
             scriptSha256: record.scriptSha256,
           );
     _emit(
-      _state.copyWith(
+      next.copyWith(
         busy: true,
         active: pending,
         handshakeDiagnostics: const [],
