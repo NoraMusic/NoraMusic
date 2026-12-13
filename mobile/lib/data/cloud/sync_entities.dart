@@ -88,7 +88,10 @@ Map<String, SyncEntity> projectSyncEntities(
       index++;
     }
   } else if (document == 'state') {
+    final playlistIds = <String>[];
     for (final raw in objects(value['playlists'])) {
+      final id = raw['id'] as String;
+      playlistIds.add(id);
       final tracks = <Map<String, dynamic>>[];
       final bindings = <String, Map<String, dynamic>>{};
       for (final item in objects(raw['tracks'])) {
@@ -98,19 +101,28 @@ Map<String, SyncEntity> projectSyncEntities(
         final binding = projectSyncLxBinding(item);
         if (binding != null) bindings[track['key'] as String] = binding;
       }
-      add('library-playlist', raw['id'] as String, {
-        'id': raw['id'],
+      add('library-playlist', id, {
+        'id': id,
         'title': raw['title'],
         'origins': raw['origins'],
         if (raw['platform'] != null) 'platform': raw['platform'],
         if (raw['coverUrl'] != null &&
             const ['http', 'https'].contains(Uri.parse(raw['coverUrl'] as String).scheme))
           'coverUrl': raw['coverUrl'],
+        if (raw['createdAtMs'] is int && (raw['createdAtMs'] as int) > 0)
+          'createdAtMs': raw['createdAtMs'],
         'tracks': tracks,
       });
       if (bindings.isNotEmpty) {
-        add('library-playlist-lx', raw['id'] as String, {'lxBindings': bindings});
+        add('library-playlist-lx', id, {'lxBindings': bindings});
       }
+    }
+    if (playlistIds.length >= 2) {
+      final rawUpdatedAt = value['playlistOrderUpdatedAtMs'];
+      add('playlist-order', 'default', {
+        'ids': playlistIds,
+        'updatedAtMs': rawUpdatedAt is int && rawUpdatedAt > 0 ? rawUpdatedAt : 0,
+      });
     }
   } else if (document == 'together-recents') {
     for (final raw in objects(value['refs'])) {

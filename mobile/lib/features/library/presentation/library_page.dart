@@ -73,11 +73,13 @@ final class LibraryPlaylist {
     this.coverUrl,
     this.origins = const {PlaylistOrigin.local},
     this.platform,
+    this.createdAtMs,
   });
 
   factory LibraryPlaylist._fromStored(
     StoredPlaylist item, {
     Uri? previousCover,
+    int? previousCreatedAtMs,
   }) => LibraryPlaylist(
     id: item.id,
     title: item.title,
@@ -87,6 +89,7 @@ final class LibraryPlaylist {
         : previousCover,
     origins: item.origins,
     platform: item.platform,
+    createdAtMs: item.createdAtMs ?? previousCreatedAtMs,
   );
 
   final String id;
@@ -95,6 +98,7 @@ final class LibraryPlaylist {
   final Uri? coverUrl;
   final Set<PlaylistOrigin> origins;
   final String? platform;
+  final int? createdAtMs;
 
   /// 歌单来源的展示文案，把平台名与各来源标签拼接为「平台 · 来源」形式。
   String get originLabel => [
@@ -111,6 +115,7 @@ final class LibraryPlaylist {
     List<Track>? tracks,
     Uri? coverUrl,
     Set<PlaylistOrigin>? origins,
+    int? createdAtMs,
   }) => LibraryPlaylist(
     id: id,
     title: title,
@@ -118,6 +123,7 @@ final class LibraryPlaylist {
     coverUrl: coverUrl ?? this.coverUrl,
     origins: origins ?? this.origins,
     platform: platform,
+    createdAtMs: createdAtMs ?? this.createdAtMs,
   );
 
   LibraryPlaylist _withFirstTrackCover() {
@@ -137,6 +143,7 @@ final class LibraryPlaylist {
     coverUrl: coverUrl,
     origins: origins,
     platform: platform,
+    createdAtMs: createdAtMs,
   );
 }
 
@@ -376,7 +383,9 @@ class LibraryNotifier extends Notifier<PageState<void>> {
       );
       if (!current() || byId(id) != null) return;
       _savingCollections.add(id);
-      _playlists.add(
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      _playlists.insert(
+        0,
         LibraryPlaylist(
           id: id,
           title: playlist.title,
@@ -384,8 +393,10 @@ class LibraryNotifier extends Notifier<PageState<void>> {
           coverUrl: playlist.coverUrl,
           origins: const {PlaylistOrigin.collected},
           platform: source,
+          createdAtMs: nowMs,
         )._withFirstTrackCover(),
       );
+      _playlistOrderUpdatedAtMs = nowMs;
       inserted = true;
       state = PageContent<void>(null);
       await _persistence.write(LibraryPersistence.id, _document().toJson());
@@ -512,6 +523,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
   int downloadParallel = 2;
   /// 曲库歌单列表的只读快照。
   List<LibraryPlaylist> get playlists => List.unmodifiable(_playlists);
+  int? _playlistOrderUpdatedAtMs;
   /// 下载任务队列的只读快照。
   List<DownloadTask> get downloads => List.unmodifiable(_downloads);
 
@@ -530,6 +542,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
   /// 从持久化文档恢复歌单与下载记录；中断的下载任务标记为失败以便重试。
   void _restore() {
     final document = _persistence.load();
+    _playlistOrderUpdatedAtMs = document.playlistOrderUpdatedAtMs;
     var coversChanged = false;
     _playlists
       ..clear()
@@ -615,16 +628,69 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     final savedCovers = {
       for (final item in current.playlists) item.id: item.coverUrl,
     };
-    final playlists = [
-      for (final item in incoming.playlists)
-        LibraryPlaylist._fromStored(
-          item,
-          previousCover: savedCovers[item.id],
-        )._withFirstTrackCover(),
-    ];
+    final savedCreatedAt = {
+      for (final item in current.playlists) item.id: item.createdAtMs,
+    };
+    final previousIds = [for (final item in current.playlists) item.id];
+    final previousIdSet = previousIds.toSet();
+    final incomingById = <String, LibraryPlaylist>{};
+    for (final item in incoming.playlists) {
+      incomingById[item.id] = LibraryPlaylist._fromStored(
+        item,
+        previousCover: savedCovers[item.id],
+        previousCreatedAtMs: savedCreatedAt[item.id],
+      )._withFirstTrackCover();
+    }
+
+    final rawOrder = payload['playlistOrder'];
+    final remoteOrderIds = rawOrder is Map && rawOrder['ids'] is List
+        ? (rawOrder['ids'] as List).whereType<String>().toList()
+        : null;
+    final remoteOrderUpdatedAtMs = rawOrder is Map && rawOrder['updatedAtMs'] is int
+        ? rawOrder['updatedAtMs'] as int
+        : 0;
+    final localOrderUpdatedAtMs = current.playlistOrderUpdatedAtMs ?? 0;
+    final useRemoteOrder = remoteOrderIds != null &&
+        remoteOrderIds.isNotEmpty &&
+        remoteOrderUpdatedAtMs >= localOrderUpdatedAtMs;
+    final baseIds = useRemoteOrder ? remoteOrderIds : previousIds;
+    final baseIdSet = baseIds.toSet();
+
+    // Newly synced playlists from other devices not yet in baseIds appear first (newest first)
+    final freshlyAdded = [
+      for (final item in incomingById.values)
+        if (!previousIdSet.contains(item.id) && !baseIdSet.contains(item.id)) item,
+    ]..sort((a, b) => (b.createdAtMs ?? 0).compareTo(a.createdAtMs ?? 0));
+
+    final playlists = <LibraryPlaylist>[];
+    final placed = <String>{};
+    void addById(String id) {
+      final item = incomingById[id];
+      if (item != null && placed.add(id)) {
+        playlists.add(item);
+      }
+    }
+
+    for (final item in freshlyAdded) {
+      addById(item.id);
+    }
+    for (final id in baseIds) {
+      addById(id);
+    }
+    for (final id in previousIds) {
+      addById(id);
+    }
+    for (final item in incoming.playlists) {
+      addById(item.id);
+    }
+
+    final mergedOrderUpdatedAtMs = remoteOrderUpdatedAtMs > localOrderUpdatedAtMs
+        ? remoteOrderUpdatedAtMs
+        : (localOrderUpdatedAtMs > 0 ? localOrderUpdatedAtMs : null);
     final document = LibraryDocument(
       playlists: [for (final item in playlists) item._toStored()],
       downloads: current.downloads,
+      playlistOrderUpdatedAtMs: mergedOrderUpdatedAtMs,
     );
     if (jsonEncode(current.toJson()) == jsonEncode(document.toJson())) {
       check?.call();
@@ -642,6 +708,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
       if (!ref.mounted) return;
       check?.call();
       // 不重新恢复下载任务：运行中的下载与元数据处理必须继续使用原有状态。
+      _playlistOrderUpdatedAtMs = mergedOrderUpdatedAtMs;
       _playlists
         ..clear()
         ..addAll(playlists);
@@ -654,6 +721,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
   /// 把内存状态序列化为可持久化的曲库文档。
   LibraryDocument _document() => LibraryDocument(
     playlists: [for (final item in _playlists) item._toStored()],
+    playlistOrderUpdatedAtMs: _playlistOrderUpdatedAtMs,
     downloads: [
       for (final item in _downloads)
         StoredDownload(
@@ -687,7 +755,9 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     return _importWrites.putIfAbsent(preview.localId, () async {
       try {
         if (!_playlists.any((item) => item.id == preview.localId)) {
-          _playlists.add(
+          final nowMs = DateTime.now().millisecondsSinceEpoch;
+          _playlists.insert(
+            0,
             LibraryPlaylist(
               id: preview.localId,
               title: preview.playlist.title,
@@ -695,8 +765,10 @@ class LibraryNotifier extends Notifier<PageState<void>> {
               coverUrl: preview.playlist.coverUrl,
               origins: const {PlaylistOrigin.imported},
               platform: preview.key.source.value,
+              createdAtMs: nowMs,
             )._withFirstTrackCover(),
           );
+          _playlistOrderUpdatedAtMs = nowMs;
         } else {
           final index = _playlists.indexWhere(
             (item) => item.id == preview.localId,
@@ -731,25 +803,32 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     List<JsonImportedPlaylist> previews,
   ) async {
     final before = List<LibraryPlaylist>.of(_playlists);
-    var added = 0;
+    final beforeUpdatedAt = _playlistOrderUpdatedAtMs;
+    final addedItems = <LibraryPlaylist>[];
     var skipped = 0;
-    for (final preview in previews) {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    for (var i = 0; i < previews.length; i++) {
+      final preview = previews[i];
       final id = 'json:${preview.fingerprint}';
-      if (_playlists.any((item) => item.id == id)) {
+      if (_playlists.any((item) => item.id == id) ||
+          addedItems.any((item) => item.id == id)) {
         skipped++;
         continue;
       }
-      _playlists.add(
+      addedItems.add(
         LibraryPlaylist(
           id: id,
           title: preview.title,
           tracks: preview.tracks,
           origins: const {PlaylistOrigin.jsonImported},
+          createdAtMs: nowMs - i,
         )._withFirstTrackCover(),
       );
-      added++;
     }
+    final added = addedItems.length;
     if (added > 0) {
+      _playlists.insertAll(0, addedItems);
+      _playlistOrderUpdatedAtMs = nowMs;
       state = PageContent<void>(null);
       try {
         await _persistence.write(LibraryPersistence.id, _document().toJson());
@@ -757,6 +836,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
         _playlists
           ..clear()
           ..addAll(before);
+        _playlistOrderUpdatedAtMs = beforeUpdatedAt;
         state = PageContent<void>(null);
         rethrow;
       }
@@ -770,15 +850,43 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     if (value.isEmpty || _playlists.any((item) => item.title == value)) {
       return false;
     }
-    _playlists.add(
+    final now = DateTime.now();
+    _playlists.insert(
+      0,
       LibraryPlaylist(
-        id: 'local-${DateTime.now().microsecondsSinceEpoch}',
+        id: 'local-${now.microsecondsSinceEpoch}',
         title: value,
+        createdAtMs: now.millisecondsSinceEpoch,
       ),
     );
+    _playlistOrderUpdatedAtMs = now.millisecondsSinceEpoch;
     state = PageContent<void>(null);
     _persist();
     return true;
+  }
+
+  /// 拖拽调整歌单顺序并持久化（同步仅增量上传 playlist-order 实体）。
+  /// [oldIndex] 与 [newIndex] 均为移除前/插入后的目标下标（对齐 Flutter onReorderItem）。
+  void reorderPlaylists(int oldIndex, int newIndex) {
+    if (oldIndex < 0 ||
+        oldIndex >= _playlists.length ||
+        newIndex < 0 ||
+        newIndex >= _playlists.length ||
+        oldIndex == newIndex) {
+      return;
+    }
+    final moved = _playlists.removeAt(oldIndex);
+    _playlists.insert(newIndex, moved);
+    _playlistOrderUpdatedAtMs = DateTime.now().millisecondsSinceEpoch;
+    state = PageContent<void>(null);
+    _persist();
+  }
+
+  /// 将指定歌单一键置顶到列表首位。
+  void pinPlaylistToTop(String id) {
+    final index = _playlists.indexWhere((item) => item.id == id);
+    if (index <= 0) return;
+    reorderPlaylists(index, 0);
   }
 
   /// 删除曲库歌单；导入写入中或收藏落盘中的歌单不可删除。
@@ -788,6 +896,7 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     cancelCollection(id);
     _collectionErrors.remove(id);
     _playlists.removeWhere((item) => item.id == id);
+    _playlistOrderUpdatedAtMs = DateTime.now().millisecondsSinceEpoch;
     state = PageContent<void>(null);
     _persist();
   }
@@ -1475,6 +1584,8 @@ class LibraryPage extends ConsumerWidget {
         playlist.platform != null ||
         legacyPlaylistPlatform(playlist.id) != null;
     final syncing = ref.read(libraryProvider.notifier).collecting(playlist.id);
+    final playlists = ref.read(libraryProvider.notifier).playlists;
+    final canPinTop = playlists.indexWhere((item) => item.id == playlist.id) > 0;
     await showNoraSheet(
       context,
       child: Column(
@@ -1506,6 +1617,18 @@ class LibraryPage extends ConsumerWidget {
               );
             },
           ),
+          if (canPinTop)
+            ListTile(
+              leading: Icon(
+                Icons.vertical_align_top_rounded,
+                color: tokens.colors.textPrimary,
+              ),
+              title: const Text('置顶歌单'),
+              onTap: () {
+                Navigator.of(context, rootNavigator: true).pop();
+                ref.read(libraryProvider.notifier).pinPlaylistToTop(playlist.id);
+              },
+            ),
           if (canSync)
             ListTile(
               leading: Icon(Icons.sync_rounded, color: tokens.colors.accent),
@@ -1580,26 +1703,75 @@ class UserPlaylistsPage extends ConsumerWidget {
         minTapSize: kMinInteractiveDimension,
         onTap: () => showCreatePlaylistDialog(context, ref),
       ),
-      bodyBuilder: (topPadding) => ListView(
-        padding: EdgeInsets.fromLTRB(18, topPadding, 18, 190),
-        children: [
-          if (playlists.isEmpty)
-            const InlineEmpty(
-              icon: Icons.queue_music_outlined,
-              title: '还没有歌单',
-              description: '暂无收藏、导入或本地创建的歌单。',
-            )
-          else
-            for (final playlist in playlists)
-              PlaylistRow(
+      bodyBuilder: (topPadding) {
+        if (playlists.isEmpty) {
+          return ListView(
+            padding: EdgeInsets.fromLTRB(18, topPadding, 18, 190),
+            children: const [
+              InlineEmpty(
+                icon: Icons.queue_music_outlined,
+                title: '还没有歌单',
+                description: '暂无收藏、导入或本地创建的歌单。',
+              ),
+            ],
+          );
+        }
+        final tokens = Theme.of(context).extension<NoraThemeTokens>()!;
+        return ReorderableListView.builder(
+          padding: EdgeInsets.fromLTRB(18, topPadding, 18, 190),
+          buildDefaultDragHandles: false,
+          onReorderStart: (_) => HapticFeedback.mediumImpact(),
+          onReorderItem: (oldIndex, newIndex) {
+            ref.read(libraryProvider.notifier).reorderPlaylists(oldIndex, newIndex);
+          },
+          proxyDecorator: (child, index, animation) {
+            final scale = Tween<double>(begin: 1.0, end: 1.02).animate(
+              CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
+            );
+            return ScaleTransition(
+              scale: scale,
+              child: Material(
+                color: Colors.transparent,
+                elevation: 8,
+                shadowColor: Colors.black.withValues(alpha: 0.18),
+                borderRadius: tokens.shape.rMd,
+                child: child,
+              ),
+            );
+          },
+          itemCount: playlists.length,
+          itemBuilder: (context, index) {
+            final playlist = playlists[index];
+            return ReorderableDelayedDragStartListener(
+              key: ValueKey('reorder-playlist-${playlist.id}'),
+              index: index,
+              child: PlaylistRow(
                 playlist: playlist,
                 onTap: () => context.push(
                   '/library/playlists/${Uri.encodeComponent(playlist.id)}',
                 ),
                 onDelete: () => _delete(context, ref, playlist),
+                dragHandle: playlists.length > 1
+                    ? ReorderableDragStartListener(
+                        index: index,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 10,
+                          ),
+                          child: Icon(
+                            Icons.drag_handle_rounded,
+                            size: 20,
+                            color: tokens.colors.textTertiary,
+                          ),
+                        ),
+                      )
+                    : null,
               ),
-        ],
-      ),
+            );
+          },
+        );
+      },
     );
   }
 
@@ -4525,6 +4697,7 @@ class PlaylistRow extends ConsumerStatefulWidget {
     required this.onTap,
     this.onDelete,
     this.onMore,
+    this.dragHandle,
     this.grouped = false,
   });
   final LibraryPlaylist playlist;
@@ -4533,6 +4706,9 @@ class PlaylistRow extends ConsumerStatefulWidget {
 
   /// 右侧「⋮」菜单;为 null 时回退到 chevron/删除按钮。
   final VoidCallback? onMore;
+
+  /// 可选右侧拖拽排序手柄（管理页使用）。
+  final Widget? dragHandle;
 
   /// 分组模式下不再自绘卡片底与圆角,由 [PlaylistGroupCard] 提供。
   final bool grouped;
@@ -4646,6 +4822,7 @@ class PlaylistRowState extends ConsumerState<PlaylistRow> {
                     color: tokens.colors.textSecondary,
                   ),
                 ),
+              if (widget.dragHandle != null) widget.dragHandle!,
             ],
           ),
         ),

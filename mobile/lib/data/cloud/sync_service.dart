@@ -450,7 +450,12 @@ class SyncNotifier extends Notifier<SyncSettings> {
       );
     }
     final playlistEntities = remoteEntities.where((entity) => entity.type == 'library-playlist').toList();
-    if (playlistEntities.isNotEmpty || tombstones.any((item) => item['entityType'] == 'library-playlist')) {
+    final playlistOrderEntity = remoteEntities
+        .where((entity) => entity.type == 'playlist-order' && entity.id == 'default' && entity.payload['deleted'] != true)
+        .firstOrNull;
+    if (playlistEntities.isNotEmpty ||
+        playlistOrderEntity != null ||
+        tombstones.any((item) => item['entityType'] == 'library-playlist')) {
       final playlists = ref.read(libraryPersistenceProvider).load().playlists;
       final localPayloads = <String, Object?>{
         for (final playlist in playlists)
@@ -464,6 +469,7 @@ class SyncNotifier extends Notifier<SyncSettings> {
           for (final entity in playlistEntities)
             if (entity.payload['deleted'] != true) syncedPlaylistPayload(entity, localPayloads),
         ],
+        if (playlistOrderEntity != null) 'playlistOrder': playlistOrderEntity.payload,
       }, check: check);
     }
     for (final entity in remoteEntities.where((entity) => entity.type == 'library.document')) {
@@ -579,6 +585,8 @@ class SyncNotifier extends Notifier<SyncSettings> {
     final documentPayload = {
       'version': 1,
       'playlists': document.playlists.map((playlist) => playlist.toJson()).toList(),
+      if (document.playlistOrderUpdatedAtMs != null)
+        'playlistOrderUpdatedAtMs': document.playlistOrderUpdatedAtMs,
     };
     await enqueueMissing(projectSyncEntities('state', documentPayload).values);
 

@@ -239,10 +239,15 @@ class LibraryChange {
 /// 本地库主文档：用户歌单列表与下载任务列表。
 class LibraryDocument {
   /// 构造主文档；两个列表缺省为空。
-  const LibraryDocument({this.playlists = const [], this.downloads = const []});
+  const LibraryDocument({
+    this.playlists = const [],
+    this.downloads = const [],
+    this.playlistOrderUpdatedAtMs,
+  });
 
   final List<StoredPlaylist> playlists;
   final List<StoredDownload> downloads;
+  final int? playlistOrderUpdatedAtMs;
 
   /// 从 JSON 还原主文档；版本不为 1 视为不兼容数据并抛出格式错误。
   factory LibraryDocument.fromJson(Map<String, dynamic> json) {
@@ -251,6 +256,7 @@ class LibraryDocument {
     }
     final rawPlaylists = json['playlists'];
     final rawDownloads = json['downloads'];
+    final rawOrderUpdatedAt = json['playlistOrderUpdatedAtMs'];
     return LibraryDocument(
       playlists: rawPlaylists != null
           ? (rawPlaylists as List)
@@ -270,6 +276,9 @@ class LibraryDocument {
                 )
                 .toList()
           : const [],
+      playlistOrderUpdatedAtMs: rawOrderUpdatedAt is int && rawOrderUpdatedAt > 0
+          ? rawOrderUpdatedAt
+          : null,
     );
   }
 
@@ -278,6 +287,8 @@ class LibraryDocument {
     'version': 1,
     'playlists': playlists.map((item) => item.toJson()).toList(),
     'downloads': downloads.map((item) => item.toJson()).toList(),
+    if (playlistOrderUpdatedAtMs != null)
+      'playlistOrderUpdatedAtMs': playlistOrderUpdatedAtMs,
   };
 }
 
@@ -314,6 +325,7 @@ class StoredPlaylist {
     this.coverUrl,
     this.origins = const {PlaylistOrigin.local},
     this.platform,
+    this.createdAtMs,
   });
   final String id;
   final String title;
@@ -321,6 +333,7 @@ class StoredPlaylist {
   final Uri? coverUrl;
   final Set<PlaylistOrigin> origins;
   final String? platform;
+  final int? createdAtMs;
 
   /// 从 JSON 还原歌单；遗留汽水数据（platform 缺失但 ID 前缀为 qs）会补上导入来源标记。
   factory StoredPlaylist.fromJson(Map<String, dynamic> json) => StoredPlaylist(
@@ -343,6 +356,9 @@ class StoredPlaylist {
     coverUrl: json['coverUrl'] == null
         ? null
         : Uri.parse(json['coverUrl'] as String),
+    createdAtMs: json['createdAtMs'] is int && (json['createdAtMs'] as int) > 0
+        ? json['createdAtMs'] as int
+        : null,
   );
 
   /// 序列化为 JSON；曲目走库内快照格式，不持久化平台凭据。
@@ -352,6 +368,7 @@ class StoredPlaylist {
     'origins': origins.map((origin) => origin.name).toList(),
     if (platform != null) 'platform': platform,
     if (coverUrl != null) 'coverUrl': coverUrl.toString(),
+    if (createdAtMs != null) 'createdAtMs': createdAtMs,
     'tracks': tracks.map(storeLibraryTrack).toList(),
   };
 }
