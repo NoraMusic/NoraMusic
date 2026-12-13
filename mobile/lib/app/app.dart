@@ -372,11 +372,12 @@ class _UpdatePromptHostState extends ConsumerState<_UpdatePromptHost>
     final navigatorContext = widget.navigatorKey.currentState?.context;
     if (navigatorContext == null || !navigatorContext.mounted) return;
     final version = release['version'] as String;
+    final force = release['forceUpdate'] == true;
     final choice = await showDialog<String>(
       context: navigatorContext,
       barrierDismissible: false,
       builder: (dialogContext) => NoraGlassDialog(
-        title: Text('发现新版本 v$version'),
+        title: Text(force ? '需要更新到 v$version' : '发现新版本 v$version'),
         content: SingleChildScrollView(
           child: Text(
             (release['releaseNotes'] as String?)?.trim().isNotEmpty == true
@@ -385,10 +386,11 @@ class _UpdatePromptHostState extends ConsumerState<_UpdatePromptHost>
           ),
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop('ignore'),
-            child: const Text('暂不更新'),
-          ),
+          if (!force)
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop('ignore'),
+              child: const Text('暂不更新'),
+            ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop('download'),
             child: const Text('在线下载'),
@@ -398,7 +400,7 @@ class _UpdatePromptHostState extends ConsumerState<_UpdatePromptHost>
     );
     if (!mounted) return;
     if (choice != 'download') {
-      await controller.dismiss(version);
+      if (!force) await controller.dismiss(version);
       return;
     }
     await _downloadAndInstall(controller, release);

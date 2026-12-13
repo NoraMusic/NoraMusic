@@ -52,9 +52,9 @@ final class UpdatePromptController {
     ServiceCall? call;
     try {
       await cloud.ready;
-      // 更新通道就是已配置的自建云服务器；用户未配置或服务器离线时，
-      // 启动流程仍可正常使用，只是不提示更新。
-      if (cloud.base == null) return null;
+      // 更新通道优先为编译期配置的 ShipHub，其次是已配置的自建云服务器；
+      // 两者都不可用时，启动流程仍可正常使用，只是不提示更新。
+      if (cloud.base == null && !repository.usesShipHub) return null;
       call = ServiceCall(timeout: const Duration(seconds: 12));
       final result = await repository.check(call);
       if (result['available'] == false || result['upToDate'] == true) {
@@ -63,7 +63,8 @@ final class UpdatePromptController {
       final version = result['version'];
       if (version is! String || version.trim().isEmpty) return null;
       final dismissed = persistence.read(stateKey)?['dismissedVersion'];
-      if (dismissed == version) return null;
+      // 强制更新不受“已忽略版本”影响。
+      if (dismissed == version && result['forceUpdate'] != true) return null;
       return result;
     } on ServiceFailure {
       // 启动检查尽力而为即可；手动检查仍会向用户暴露错误。

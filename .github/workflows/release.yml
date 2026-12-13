@@ -132,8 +132,14 @@ jobs:
         working-directory: mobile
         env:
           UPDATE_PUBLIC_KEY: ${{ vars.NORA_UPDATE_PUBLIC_KEY }}
+          NORA_SHIPHUB_URL: ${{ vars.NORA_SHIPHUB_URL }}
+          NORA_SHIPHUB_APP_ID: ${{ vars.NORA_SHIPHUB_APP_ID || 'noramusic' }}
         run: |
           set -euo pipefail
+          if [[ -n "$NORA_SHIPHUB_URL" && ! "$NORA_SHIPHUB_URL" =~ ^https:// ]]; then
+            echo "NORA_SHIPHUB_URL must be an https:// URL" >&2
+            exit 1
+          fi
           flutter clean
           # Keep pub enabled so release plugin registration excludes dev dependencies.
           flutter build apk \
@@ -143,7 +149,9 @@ jobs:
             --build-name "$VERSION" \
             --build-number "$BUILD_NUMBER" \
             --dart-define=NORA_ENV=production \
-            --dart-define=NORA_UPDATE_PUBLIC_KEY="$UPDATE_PUBLIC_KEY"
+            --dart-define=NORA_UPDATE_PUBLIC_KEY="$UPDATE_PUBLIC_KEY" \
+            --dart-define=NORA_SHIPHUB_URL="$NORA_SHIPHUB_URL" \
+            --dart-define=NORA_SHIPHUB_APP_ID="$NORA_SHIPHUB_APP_ID"
 
       - name: Prepare signed release bundle
         shell: bash
@@ -215,6 +223,18 @@ jobs:
               ]
             }' > .release/manifest.json
 
+          # ShipHub 分发：每个 APK 附带 v2 签名（<apk>.sig，内容为 base64）与 SHA256SUMS.txt，
+          # ShipHub 同步 Release 时会自动关联到对应安装包。
+          for apk in "$armv7" "$arm64"; do
+            UPDATE_SIGNING_PRIVATE_KEY="$UPDATE_SIGNING_PRIVATE_KEY" \
+              /tmp/noramusic-maint sign-update \
+              --asset "$apk" \
+              --version "$VERSION" \
+              --format v2 | jq -jr .signature > "$apk.sig"
+            test -s "$apk.sig"
+          done
+          (cd .release && sha256sum "$(basename "$armv7")" "$(basename "$arm64")" > SHA256SUMS.txt)
+
       - name: Validate signed update bundle
         shell: bash
         env:
@@ -235,6 +255,9 @@ jobs:
           gh release upload "$RELEASE_TAG" \
             ".release/nora-music-${VERSION}-armeabi-v7a.apk" \
             ".release/nora-music-${VERSION}-arm64-v8a.apk" \
+            ".release/nora-music-${VERSION}-armeabi-v7a.apk.sig" \
+            ".release/nora-music-${VERSION}-arm64-v8a.apk.sig" \
+            ".release/SHA256SUMS.txt" \
             --clobber
 
       - name: Free disk space before Docker build

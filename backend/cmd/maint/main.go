@@ -42,13 +42,14 @@ func main() {
 		asset := flags.String("asset", "", "local release asset")
 		platform := flags.String("platform", "android", "platform")
 		version := flags.String("version", "", "version")
-		minVersion := flags.String("min-version", "", "minimum supported version")
+		minVersion := flags.String("min-version", "", "minimum supported version (v1 only)")
+		format := flags.String("format", maintenance.SignatureFormatV1, "signature format: v1 (self-hosted /updates) or v2 (ShipHub)")
 		flags.Parse(os.Args[2:])
 		privateKey := os.Getenv("UPDATE_SIGNING_PRIVATE_KEY")
 		if privateKey == "" {
 			fatal("UPDATE_SIGNING_PRIVATE_KEY is required")
 		}
-		signed, err := maintenance.SignAsset(*asset, *platform, *version, *minVersion, privateKey)
+		signed, err := maintenance.SignAssetFormat(*asset, *platform, *version, *minVersion, privateKey, *format)
 		if err != nil {
 			fatal("signing update: %v", err)
 		}

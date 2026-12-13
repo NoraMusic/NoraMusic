@@ -12,17 +12,53 @@ import 'package:noramusic/core/services/download_progress.dart';
 import 'package:noramusic/data/cloud/cloud_repository.dart';
 
 /// 远程更新链路：查版本、验签、断点续传下载 APK、复核摘要并调起安装。
+///
+/// 编译期注入 `NORA_SHIPHUB_URL` 时走 ShipHub 分发（v2 签名），
+/// 否则沿用已配置的自建云服务器 `/updates` 通道（v1 签名）。
 class UpdateRepository {
   /// 绑定云仓库；[publicKey] 为验签用 Ed25519 公钥（base64，编译期注入）。
   UpdateRepository(
     this.cloud, {
     this.publicKey = const String.fromEnvironment('NORA_UPDATE_PUBLIC_KEY'),
+    this.shipHubUrl = const String.fromEnvironment('NORA_SHIPHUB_URL'),
+    this.shipHubAppId = const String.fromEnvironment(
+      'NORA_SHIPHUB_APP_ID',
+      defaultValue: 'noramusic',
+    ),
   });
   final CloudRepository cloud;
   final String publicKey;
+  /// ShipHub 服务根地址（仅接受 https）；为空时不启用 ShipHub。
+  final String shipHubUrl;
+  /// ShipHub `apps.yaml` 中的应用 ID。
+  final String shipHubAppId;
   static const native = MethodChannel('noramusic/system');
   /// 支持按 ABI 分发更新的架构白名单。
   static const supportedAbis = {'armeabi-v7a', 'arm64-v8a'};
+  /// Android ABI → ShipHub arch。
+  static const shipHubArchByAbi = {'arm64-v8a': 'arm64', 'armeabi-v7a': 'armv7'};
+  static const _abiByShipHubArch = {
+    'arm64': 'arm64-v8a',
+    'armv7': 'armeabi-v7a',
+    'universal': 'universal',
+  };
+
+  /// 已配置且合法的 ShipHub 根地址；非 https、无主机或带凭据一律视为未配置。
+  Uri? get shipHubBase {
+    final raw = shipHubUrl.trim();
+    if (raw.isEmpty || shipHubAppId.trim().isEmpty) return null;
+    final uri = Uri.tryParse(raw);
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty) {
+      return null;
+    }
+    return uri;
+  }
+
+  /// 是否通过 ShipHub 检查与下载更新。
+  bool get usesShipHub => shipHubBase != null;
 
   /// 给慢速自建服务器留足传输签名 APK 的时间：按 1 Mbps 有效吞吐估算，
   /// 加上建连余量，并设上下限，保证卡死的请求最终仍会超时失败。
@@ -42,9 +78,13 @@ class UpdateRepository {
   }
 
   /// 参与 Ed25519 签名的规范消息：固定字段顺序，防止签名内容歧义。
+  /// v2（ShipHub）不含最低版本，并以域标记开头，与 v1 签名互不可重放。
   static String signatureMessage(Map<String, dynamic> release) =>
-      'android\n${release['version']}\n${release['minSupportedVersion']}\n'
-      '${release['sha256']}\n${release['sizeBytes']}';
+      release['signatureFormat'] == 'v2'
+      ? 'nora-update-v2\nandroid\n${release['version']}\n'
+            '${release['sha256']}\n${release['sizeBytes']}'
+      : 'android\n${release['version']}\n${release['minSupportedVersion']}\n'
+            '${release['sha256']}\n${release['sizeBytes']}';
 
   /// 校验发布元数据：ABI、大小范围、sha256 格式与签名逐一验证，
   /// 任何不符统一抛 UNTRUSTED_UPDATE，避免部分校验被绕过。
@@ -89,15 +129,21 @@ class UpdateRepository {
     if (abi is! String || !supportedAbis.contains(abi)) {
       throw const ServiceFailure('UNSUPPORTED_ABI');
     }
-    final result = object(
-      await cloud.request(
-        'GET',
-        ['updates'],
-        call,
-        authenticated: false,
-        query: {'platform': 'android', 'currentVersion': version, 'abi': abi},
-      ),
-    );
+    final result = usesShipHub
+        ? await _queryShipHub(call, version, abi)
+        : object(
+            await cloud.request(
+              'GET',
+              ['updates'],
+              call,
+              authenticated: false,
+              query: {
+                'platform': 'android',
+                'currentVersion': version,
+                'abi': abi,
+              },
+            ),
+          );
     if (result['available'] == false) return result;
     if (result['abi'] is! String ||
         !{...supportedAbis, 'universal'}.contains(result['abi'])) {
@@ -107,6 +153,98 @@ class UpdateRepository {
     call.check();
     return result;
   }
+
+  /// 向 ShipHub 查询最新稳定版，并转换为与自建通道一致的发布元数据。
+  Future<Map<String, dynamic>> _queryShipHub(
+    ServiceCall call,
+    String version,
+    String abi,
+  ) async {
+    final base = shipHubBase;
+    final arch = shipHubArchByAbi[abi];
+    if (base == null) throw const ServiceFailure('INVALID_SERVER_URL');
+    if (arch == null) throw const ServiceFailure('UNSUPPORTED_ABI');
+    final target = base.replace(
+      pathSegments: [
+        ...base.pathSegments.where((segment) => segment.isNotEmpty),
+        'api',
+        'v1',
+        'apps',
+        shipHubAppId.trim(),
+        'updates',
+        'latest',
+      ],
+      queryParameters: {
+        'platform': 'android',
+        'arch': arch,
+        'channel': 'stable',
+        'current_version': version,
+      },
+    );
+    final data = await cloud.request(
+      'GET',
+      const [],
+      call,
+      authenticated: false,
+      rawTarget: target,
+    );
+    return fromShipHub(object(data));
+  }
+
+  /// 把 ShipHub `updates/latest` 的 `data` 映射为本地统一的发布元数据。
+  /// 没有匹配安装包时返回 `available: false`。
+  static Map<String, dynamic> fromShipHub(Map<String, dynamic> data) {
+    final asset = data['asset'];
+    final latest = data['latest_version'];
+    if (asset is! Map<String, dynamic> || latest is! String || latest.isEmpty) {
+      return {'available': false, 'source': 'shiphub'};
+    }
+    final arch = asset['arch'];
+    return {
+      'source': 'shiphub',
+      'signatureFormat': 'v2',
+      'available': true,
+      'upToDate': data['has_update'] != true,
+      'forceUpdate': data['force_update'] == true,
+      'version': latest,
+      'minSupportedVersion': data['min_supported_version'] ?? '',
+      'releaseNotes': data['changelog'] ?? '',
+      'abi': _abiByShipHubArch[arch] ?? arch,
+      'assetId': asset['sha256'],
+      'fileName': asset['file_name'],
+      'sha256': asset['sha256'],
+      'sizeBytes': asset['size_bytes'],
+      'signature': asset['signature'] ?? '',
+      'downloadUrl': asset['download_url'],
+      'expiresAt': asset['expires_at'],
+    };
+  }
+
+  /// ShipHub 下载链接短时有效：续传前重新查询拿新链接，
+  /// 并要求版本、摘要与大小不变，否则已下载的部分不可续用。
+  Future<Uri> _refreshShipHubLink(
+    Map<String, dynamic> release,
+    ServiceCall call,
+  ) async {
+    final info = await appInfo(call);
+    final version = info['version'];
+    final abi = info['abi'];
+    if (version is! String || abi is! String) {
+      throw const ServiceFailure('INVALID_RESPONSE');
+    }
+    final fresh = await _queryShipHub(call, version, abi);
+    if (fresh['available'] == false ||
+        fresh['version'] != release['version'] ||
+        fresh['sha256'] != release['sha256'] ||
+        fresh['sizeBytes'] != release['sizeBytes']) {
+      throw const ServiceFailure('INVALID_RESPONSE');
+    }
+    return _httpsUri(fresh['downloadUrl']) ??
+        (throw const ServiceFailure('UNTRUSTED_ORIGIN'));
+  }
+
+  static Uri? _httpsUri(Object? value) =>
+      value is String && value.startsWith('https://') ? Uri.tryParse(value) : null;
 
   /// 下载入口：先复验签名，再用独立进度跟踪器执行流式下载。
   Future<String> download(
@@ -144,9 +282,18 @@ class UpdateRepository {
       offset = 0;
     }
     var attempts = 0;
-    var directUrl = remoteUrl is String && remoteUrl.startsWith('https://')
-        ? Uri.tryParse(remoteUrl)
-        : null;
+    final shipHub = release['source'] == 'shiphub';
+    var directUrl = _httpsUri(remoteUrl);
+    if (shipHub && directUrl == null) {
+      throw const ServiceFailure('UNTRUSTED_ORIGIN');
+    }
+    // ShipHub 链接过期会返回 403/410（映射为 INVALID_RESPONSE），同样重取链接重试。
+    final retryable = {
+      'TIMEOUT',
+      'NETWORK_UNAVAILABLE',
+      'STREAM_INTERRUPTED',
+      if (shipHub) ...{'INVALID_RESPONSE', 'RATE_LIMITED'},
+    };
     tracker.restart(receivedBytes: offset);
     while (offset < size) {
       call.check();
@@ -181,7 +328,8 @@ class UpdateRepository {
         offset = nextOffset;
         attempts = 0;
       } on ServiceFailure catch (error) {
-        if (directUrl != null) {
+        if (!shipHub && directUrl != null) {
+          // 自建通道：直链失败退回云服务器中转。
           directUrl = null;
           offset = await partial.length();
           tracker.restart(receivedBytes: offset);
@@ -190,15 +338,12 @@ class UpdateRepository {
         offset = await partial.length();
         if (call.timedOut ||
             attempts >= 2 ||
-            !{
-              'TIMEOUT',
-              'NETWORK_UNAVAILABLE',
-              'STREAM_INTERRUPTED',
-            }.contains(error.code)) {
+            !retryable.contains(error.code)) {
           rethrow;
         }
         attempts++;
         await call.wait(Future<void>.delayed(const Duration(seconds: 2)));
+        if (shipHub) directUrl = await _refreshShipHubLink(release, call);
         tracker.restart(receivedBytes: offset);
       }
     }

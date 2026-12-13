@@ -119,6 +119,20 @@ func SignedReleaseMessage(platform, version, minVersion, hash string, size int64
 	return []byte(fmt.Sprintf("%s\n%s\n%s\n%s\n%d", platform, version, minVersion, hash, size))
 }
 
+// SignatureFormatV1 / SignatureFormatV2 是离线签名支持的两种原文格式：
+// v1 供自建云服务器的 /updates 通道使用（含最低支持版本）；
+// v2 供 ShipHub 分发使用，最低版本由 ShipHub 配置管理，不进入签名。
+const (
+	SignatureFormatV1 = "v1"
+	SignatureFormatV2 = "v2"
+)
+
+// SignedReleaseMessageV2 构造 v2 签名原文。首行固定为域分隔标记，
+// 保证 v1 与 v2 签名不可互相重放。
+func SignedReleaseMessageV2(platform, version, hash string, size int64) []byte {
+	return []byte(fmt.Sprintf("nora-update-v2\n%s\n%s\n%s\n%d", platform, version, hash, size))
+}
+
 // PublishUpdate 发布一个已签名的更新资产：校验元数据与 Ed25519 公钥/签名，
 // 把资产流式复制到 root/updates 下的临时文件并计算 SHA-256，验证签名后按
 // 「平台+版本+ABI」判重（同内容幂等跳过，不同内容拒绝），最后原子改名落盘
@@ -293,10 +307,20 @@ type SignedAsset struct {
 // SignAsset 离线签名本地发布资产：校验版本元数据，接受完整私钥或 32 字节种子，
 // 计算 SHA-256 与体积后对 SignedReleaseMessage 生成 Ed25519 签名并返回结果。
 func SignAsset(path, platform, version, minVersion, privateKey string) (SignedAsset, error) {
+	return SignAssetFormat(path, platform, version, minVersion, privateKey, SignatureFormatV1)
+}
+
+// SignAssetFormat 按指定原文格式离线签名：v2 不要求也不使用 minVersion。
+func SignAssetFormat(path, platform, version, minVersion, privateKey, format string) (SignedAsset, error) {
 	if platform == "" {
 		platform = "android"
 	}
-	if platform != "android" || !versionPattern.MatchString(version) || !versionPattern.MatchString(minVersion) {
+	if format == "" {
+		format = SignatureFormatV1
+	}
+	if platform != "android" || !versionPattern.MatchString(version) ||
+		(format == SignatureFormatV1 && !versionPattern.MatchString(minVersion)) ||
+		(format != SignatureFormatV1 && format != SignatureFormatV2) {
 		return SignedAsset{}, errors.New("invalid signing metadata")
 	}
 	rawKey, err := base64.StdEncoding.DecodeString(privateKey)
@@ -326,10 +350,11 @@ func SignAsset(path, platform, version, minVersion, privateKey string) (SignedAs
 		return SignedAsset{}, errors.New("update asset exceeds size limit")
 	}
 	hash := hex.EncodeToString(hasher.Sum(nil))
-	signature := ed25519.Sign(
-		key,
-		SignedReleaseMessage(platform, version, minVersion, hash, size),
-	)
+	message := SignedReleaseMessage(platform, version, minVersion, hash, size)
+	if format == SignatureFormatV2 {
+		message = SignedReleaseMessageV2(platform, version, hash, size)
+	}
+	signature := ed25519.Sign(key, message)
 	return SignedAsset{
 		SHA256: hash, SizeBytes: size, Signature: base64.StdEncoding.EncodeToString(signature),
 	}, nil

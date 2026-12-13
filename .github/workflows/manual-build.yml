@@ -133,6 +133,8 @@ jobs:
         working-directory: mobile
         env:
           UPDATE_PUBLIC_KEY: ${{ vars.NORA_UPDATE_PUBLIC_KEY }}
+          NORA_SHIPHUB_URL: ${{ vars.NORA_SHIPHUB_URL }}
+          NORA_SHIPHUB_APP_ID: ${{ vars.NORA_SHIPHUB_APP_ID || 'noramusic' }}
         run: |
           set -euo pipefail
           flutter clean
@@ -144,7 +146,9 @@ jobs:
             --build-name "$VERSION" \
             --build-number "$BUILD_NUMBER" \
             --dart-define=NORA_ENV=production \
-            --dart-define=NORA_UPDATE_PUBLIC_KEY="$UPDATE_PUBLIC_KEY"
+            --dart-define=NORA_UPDATE_PUBLIC_KEY="$UPDATE_PUBLIC_KEY" \
+            --dart-define=NORA_SHIPHUB_URL="$NORA_SHIPHUB_URL" \
+            --dart-define=NORA_SHIPHUB_APP_ID="$NORA_SHIPHUB_APP_ID"
 
       - name: Prepare signed update bundle
         shell: bash
