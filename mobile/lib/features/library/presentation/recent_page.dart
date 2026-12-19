@@ -209,10 +209,7 @@ class _RecentPageState extends ConsumerState<RecentPage> {
       },
     );
     if (!mounted || target == null) return;
-    var added = 0;
-    for (final track in chosen) {
-      if (library.addTrack(target.id, track)) added += 1;
-    }
+    final added = library.addTracks(target.id, chosen);
     _cancelSelect();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(

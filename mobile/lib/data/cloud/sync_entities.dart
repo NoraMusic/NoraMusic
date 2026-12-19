@@ -55,13 +55,18 @@ Map<String, SyncEntity> projectSyncEntities(
     final tracks = {
       for (final raw in objects(value['tracks'])) raw['key']: raw,
     };
+    final favoriteAddedAt = value['favoriteAddedAt'] as Map? ?? const {};
     for (final id in value['favorites'] as List? ?? const []) {
       final raw = tracks[id];
       if (raw == null) continue;
       final track = syncTrack(raw);
       if (track != null) {
         final key = track['key'] as String;
-        add('favorite', key, {'track': track});
+        final addedAtMs = favoriteAddedAt[key];
+        add('favorite', key, {
+          'track': track,
+          if (addedAtMs is int && addedAtMs > 0) 'favoritedAtMs': addedAtMs,
+        });
         final binding = projectSyncLxBinding(raw);
         if (binding != null) {
           add('favorite-lx', key, {'lxBindings': {key: binding}});
@@ -196,6 +201,19 @@ Map<String, dynamic> syncedPlayerDocument(
   Map<String, dynamic> local,
 ) {
   final favorites = <String, Map<String, dynamic>>{};
+  final favoriteAddedAt = <String, int>{};
+  final remoteOrder = <String, int>{};
+  final localOrder = <String, int>{};
+  final rawLocalFavorites = local['favorites'] as List? ?? const [];
+  for (var i = 0; i < rawLocalFavorites.length; i++) {
+    final id = rawLocalFavorites[i];
+    if (id is String) localOrder.putIfAbsent(id, () => i);
+  }
+  final localAddedAt = <String, int>{
+    for (final entry in (local['favoriteAddedAt'] as Map? ?? const {}).entries)
+      if (entry.key is String && entry.value is int && (entry.value as int) > 0)
+        entry.key as String: entry.value as int,
+  };
   final recents = <SyncEntity>[];
   final fields = <String, List<String>>{
     'artists': [], 'collections': [], 'playlists': [],
@@ -213,6 +231,7 @@ Map<String, dynamic> syncedPlayerDocument(
   Map<String, dynamic> restore(Map<String, dynamic> raw) => {
     ...?localTracks[raw['key']], ...raw,
   };
+  var remoteIndex = 0;
   for (final entity in entities) {
     if (entity.payload['deleted'] == true) continue;
     if (entity.type == 'favorite') {
@@ -220,6 +239,12 @@ Map<String, dynamic> syncedPlayerDocument(
         restore(Map<String, dynamic>.from(entity.payload['track'] as Map)),
         entity.payload['lxBindings'],
       );
+      remoteOrder.putIfAbsent(entity.id, () => remoteIndex++);
+      final rawTs = entity.payload['favoritedAtMs'];
+      final ts = rawTs is int && rawTs > 0
+          ? rawTs
+          : localAddedAt[entity.id];
+      if (ts != null && ts > 0) favoriteAddedAt[entity.id] = ts;
     } else if (entity.type == 'recent') {
       recents.add(entity);
     } else if (entity.type.startsWith('player.')) {
@@ -231,14 +256,32 @@ Map<String, dynamic> syncedPlayerDocument(
         !deleted.contains(id) &&
         localTracks[id] != null) {
       favorites[id] = localTracks[id]!;
+      final ts = localAddedAt[id];
+      if (ts != null && ts > 0) favoriteAddedAt[id] = ts;
     }
   }
+  final sortedFavoriteIds = favorites.keys.toList()
+    ..sort((a, b) {
+      final tsA = favoriteAddedAt[a] ?? 0;
+      final tsB = favoriteAddedAt[b] ?? 0;
+      if (tsA != tsB) return tsB.compareTo(tsA);
+      final localA = localOrder[a];
+      final localB = localOrder[b];
+      if (localA == null && localB != null) return -1;
+      if (localA != null && localB == null) return 1;
+      if (localA != null && localB != null) return localA.compareTo(localB);
+      return (remoteOrder[a] ?? 0).compareTo(remoteOrder[b] ?? 0);
+    });
   recents.sort((a, b) => DateTime.parse(b.payload['playedAt'] as String)
       .compareTo(DateTime.parse(a.payload['playedAt'] as String)));
   return {
     ...local,
-    'favorites': favorites.keys.toList(),
-    'tracks': favorites.values.toList(),
+    'favorites': sortedFavoriteIds,
+    'favoriteAddedAt': {
+      for (final id in sortedFavoriteIds)
+        if (favoriteAddedAt[id] != null) id: favoriteAddedAt[id]!,
+    },
+    'tracks': [for (final id in sortedFavoriteIds) favorites[id]!],
     ...fields,
     'recent': recents.take(200).map((e) => restore(Map<String, dynamic>.from(e.payload['track'] as Map))).toList(),
     'recentPlayedAt': {

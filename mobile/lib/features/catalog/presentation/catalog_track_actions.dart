@@ -330,10 +330,7 @@ class CatalogTrackActions extends ConsumerWidget {
     );
     if (!context.mounted || selected == null) return false;
     final messenger = ScaffoldMessenger.maybeOf(context);
-    var addedCount = 0;
-    for (final track in tracks) {
-      if (notifier.addTrack(selected.id, track)) addedCount++;
-    }
+    final addedCount = notifier.addTracks(selected.id, tracks);
     try {
       await persistence.flush().timeout(const Duration(seconds: 10));
     } catch (_) {

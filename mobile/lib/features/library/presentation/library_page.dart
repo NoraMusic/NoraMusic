@@ -901,20 +901,30 @@ class LibraryNotifier extends Notifier<PageState<void>> {
     _persist();
   }
 
-  /// 向指定歌单添加曲目；歌单不存在或已含同 key 曲目时返回 false。
-  bool addTrack(String playlistId, Track track) {
+  /// 向指定歌单添加曲目（最新添加的曲目排在最前面）；歌单不存在或已含同 key 曲目时返回 false。
+  bool addTrack(String playlistId, Track track) =>
+      addTracks(playlistId, [track]) > 0;
+
+  /// 向指定歌单批量添加曲目（新增曲目置顶在前并保持选中顺序），返回实际新增数量。
+  int addTracks(String playlistId, Iterable<Track> tracks) {
     final index = _playlists.indexWhere((item) => item.id == playlistId);
-    if (index < 0 ||
-        _playlists[index].tracks.any((item) => item.key == track.key)) {
-      return false;
-    }
+    if (index < 0) return 0;
     final playlist = _playlists[index];
+    final existing = playlist.tracks.map((item) => item.key).toSet();
+    final incoming = <Track>[];
+    final seen = <SongKey>{};
+    for (final track in tracks) {
+      if (!existing.contains(track.key) && seen.add(track.key)) {
+        incoming.add(track);
+      }
+    }
+    if (incoming.isEmpty) return 0;
     _playlists[index] = playlist
-        .copyWith(tracks: [...playlist.tracks, track])
+        .copyWith(tracks: [...incoming, ...playlist.tracks])
         ._withFirstTrackCover();
     state = PageContent<void>(null);
     _persist();
-    return true;
+    return incoming.length;
   }
 
   /// 批量移除歌单内歌曲。返回实际移除的数量（0 表示没有匹配到任何歌曲）。

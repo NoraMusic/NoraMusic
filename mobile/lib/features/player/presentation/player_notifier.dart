@@ -61,6 +61,7 @@ final class PlayerState {
     this.rate = 1.0,
     this.volume = 1.0,
     this.favorites = const {},
+    this.favoriteAddedAt = const {},
     this.favoriteCatalogTracks = const {},
     this.followedArtists = const {},
     this.savedCollections = const {},
@@ -148,8 +149,11 @@ final class PlayerState {
   /// 播放音量(0~1)。
   final double volume;
 
-  /// 已收藏曲目的 key 集合。
+  /// 已收藏曲目的 key 集合（按最新收藏在前排序）。
   final Set<String> favorites;
+
+  /// 已收藏曲目 key 到收藏时间戳（毫秒）的映射，用于持久化与跨端同步排序。
+  final Map<String, int> favoriteAddedAt;
 
   /// 收藏曲目 id 到曲库曲目元数据的映射,保证仅收藏未播放时也能落库展示。
   final Map<String, Track> favoriteCatalogTracks;
@@ -197,6 +201,7 @@ final class PlayerState {
     double? rate,
     double? volume,
     Set<String>? favorites,
+    Map<String, int>? favoriteAddedAt,
     Map<String, Track>? favoriteCatalogTracks,
     Set<String>? followedArtists,
     Set<String>? savedCollections,
@@ -233,6 +238,7 @@ final class PlayerState {
     rate: rate ?? this.rate,
     volume: volume ?? this.volume,
     favorites: favorites ?? this.favorites,
+    favoriteAddedAt: favoriteAddedAt ?? this.favoriteAddedAt,
     favoriteCatalogTracks: favoriteCatalogTracks ?? this.favoriteCatalogTracks,
     followedArtists: followedArtists ?? this.followedArtists,
     savedCollections: savedCollections ?? this.savedCollections,
@@ -753,6 +759,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
     check?.call();
     state = state.copyWith(
       favorites: next.favorites,
+      favoriteAddedAt: next.favoriteAddedAt,
       favoriteCatalogTracks: next.favoriteCatalogTracks,
       followedArtists: next.followedArtists,
       savedCollections: next.savedCollections,
@@ -761,24 +768,53 @@ class PlayerNotifier extends Notifier<PlayerState> {
     );
   }
 
-  PlayerState _libraryState(Map<String, dynamic> saved) => PlayerState(
-    favorites: (saved['favorites'] as List? ?? []).cast<String>().toSet(),
-    favoriteCatalogTracks: {
-      for (final value in saved['tracks'] as List? ?? [])
-        (value['key'] as String): restoreLibraryTrack(
-          Map<String, dynamic>.from(value as Map),
-        ),
-    },
-    followedArtists: (saved['artists'] as List? ?? []).cast<String>().toSet(),
-    savedCollections: (saved['collections'] as List? ?? [])
-        .cast<String>()
-        .toSet(),
-    createdPlaylists: (saved['playlists'] as List? ?? []).cast<String>(),
-    recentTracks: [
-      for (final value in saved['recent'] as List? ?? [])
-        restoreLibraryTrack(Map<String, dynamic>.from(value as Map)),
-    ],
-  );
+  PlayerState _libraryState(Map<String, dynamic> saved) {
+    final rawFavoriteAddedAt = saved['favoriteAddedAt'] as Map? ?? const {};
+    final favoriteAddedAt = <String, int>{
+      for (final entry in rawFavoriteAddedAt.entries)
+        if (entry.key is String &&
+            entry.value is int &&
+            (entry.value as int) > 0)
+          entry.key as String: entry.value as int,
+    };
+    final rawFavorites = (saved['favorites'] as List? ?? []).cast<String>();
+    final orderIndex = <String, int>{};
+    final uniqueFavorites = <String>[];
+    for (final id in rawFavorites) {
+      if (orderIndex.putIfAbsent(id, () => uniqueFavorites.length) ==
+          uniqueFavorites.length) {
+        uniqueFavorites.add(id);
+      }
+    }
+    uniqueFavorites.sort((a, b) {
+      final tsA = favoriteAddedAt[a] ?? 0;
+      final tsB = favoriteAddedAt[b] ?? 0;
+      if (tsA != tsB) return tsB.compareTo(tsA);
+      return (orderIndex[a] ?? 0).compareTo(orderIndex[b] ?? 0);
+    });
+    return PlayerState(
+      favorites: uniqueFavorites.toSet(),
+      favoriteAddedAt: {
+        for (final id in uniqueFavorites)
+          if (favoriteAddedAt[id] != null) id: favoriteAddedAt[id]!,
+      },
+      favoriteCatalogTracks: {
+        for (final value in saved['tracks'] as List? ?? [])
+          (value['key'] as String): restoreLibraryTrack(
+            Map<String, dynamic>.from(value as Map),
+          ),
+      },
+      followedArtists: (saved['artists'] as List? ?? []).cast<String>().toSet(),
+      savedCollections: (saved['collections'] as List? ?? [])
+          .cast<String>()
+          .toSet(),
+      createdPlaylists: (saved['playlists'] as List? ?? []).cast<String>(),
+      recentTracks: [
+        for (final value in saved['recent'] as List? ?? [])
+          restoreLibraryTrack(Map<String, dynamic>.from(value as Map)),
+      ],
+    );
+  }
 
   /// 将收藏、关注、合集、自建歌单与最近播放持久化到本地曲库存储。
   void _saveLibrary({Track? playedTrack}) {
@@ -788,6 +824,10 @@ class PlayerNotifier extends Notifier<PlayerState> {
         const {};
     final value = <String, dynamic>{
       'favorites': state.favorites.toList(),
+      'favoriteAddedAt': {
+        for (final id in state.favorites)
+          if (state.favoriteAddedAt[id] != null) id: state.favoriteAddedAt[id]!,
+      },
       'tracks': state.favoriteCatalogTracks.values
           .map(storeLibraryTrack)
           .toList(),
@@ -2202,38 +2242,62 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
   }
 
-  /// 切换收藏:同步维护收藏 key 集与曲库元数据映射;
+  int _nextFavoriteTimestamp([int count = 1]) {
+    var maxExisting = 0;
+    for (final ts in state.favoriteAddedAt.values) {
+      if (ts > maxExisting) maxExisting = ts;
+    }
+    final now = DateTime.now().millisecondsSinceEpoch;
+    return now >= maxExisting + count ? now : maxExisting + count;
+  }
+
+  /// 切换收藏:同步维护收藏 key 集（最新收藏在前）与曲库元数据映射;
   /// 若命中当前播放曲目,顺带把收藏态同步给资源引擎(通知栏按钮)。
   void toggleFav(String id, {Track? track}) {
-    final favorites = Set<String>.of(state.favorites);
     final catalogTracks = Map<String, Track>.of(state.favoriteCatalogTracks);
-    if (favorites.remove(id)) {
+    final addedAt = Map<String, int>.of(state.favoriteAddedAt);
+    final Set<String> favorites;
+    if (state.favorites.contains(id)) {
+      favorites = Set<String>.of(state.favorites)..remove(id);
       catalogTracks.remove(id);
+      addedAt.remove(id);
     } else {
-      favorites.add(id);
+      favorites = <String>{id, ...state.favorites};
+      addedAt[id] = _nextFavoriteTimestamp();
       final current = state.catalogTrack;
       final metadata =
           track ??
           (current != null && current.key.toString() == id ? current : null);
       if (metadata != null) catalogTracks[id] = metadata;
     }
-    _updateFavorites(favorites, catalogTracks);
+    _updateFavorites(favorites, catalogTracks, addedAt);
   }
 
-  /// 整批加入收藏并一次保存，返回新增的收藏数。
+  /// 整批加入收藏并一次保存（新增曲目置顶在前），返回新增的收藏数。
   int addFavoriteTracks(Iterable<Track> tracks) {
-    final favorites = Set<String>.of(state.favorites);
     final catalogTracks = Map<String, Track>.of(state.favoriteCatalogTracks);
+    final addedAt = Map<String, int>.of(state.favoriteAddedAt);
+    final incoming = <String>[];
+    final seenIncoming = <String>{};
     for (final track in tracks) {
       final id = track.key.toString();
-      favorites.add(id);
+      if (!state.favorites.contains(id) && seenIncoming.add(id)) {
+        incoming.add(id);
+      }
       // 旧版收藏可能只保存了歌曲 ID。补全这些条目，使它们能在收藏页显示。
       catalogTracks.putIfAbsent(id, () => track);
     }
-    final added = favorites.length - state.favorites.length;
+    final added = incoming.length;
     if (added > 0 ||
         catalogTracks.length > state.favoriteCatalogTracks.length) {
-      _updateFavorites(favorites, catalogTracks);
+      if (added > 0) {
+        final base = _nextFavoriteTimestamp(added);
+        for (var i = 0; i < incoming.length; i++) {
+          addedAt[incoming[i]] = base - i;
+        }
+      }
+      final favorites = <String>{...incoming, ...state.favorites};
+      _updateFavorites(favorites, catalogTracks, addedAt);
     }
     return added;
   }
@@ -2244,13 +2308,15 @@ class PlayerNotifier extends Notifier<PlayerState> {
     if (targetIds.isEmpty) return 0;
     final favorites = Set<String>.of(state.favorites);
     final catalogTracks = Map<String, Track>.of(state.favoriteCatalogTracks);
+    final addedAt = Map<String, int>.of(state.favoriteAddedAt);
     var removed = 0;
     for (final id in targetIds) {
       if (favorites.remove(id)) removed += 1;
       catalogTracks.remove(id);
+      addedAt.remove(id);
     }
     if (removed > 0) {
-      _updateFavorites(favorites, catalogTracks);
+      _updateFavorites(favorites, catalogTracks, addedAt);
     }
     return removed;
   }
@@ -2258,6 +2324,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
   void _updateFavorites(
     Set<String> favorites,
     Map<String, Track> catalogTracks,
+    Map<String, int> favoriteAddedAt,
   ) {
     final currentId = state.catalogTrack?.key.toString();
     final currentFavorite = favorites.contains(currentId);
@@ -2265,6 +2332,7 @@ class PlayerNotifier extends Notifier<PlayerState> {
         currentFavorite != state.favorites.contains(currentId);
     state = state.copyWith(
       favorites: favorites,
+      favoriteAddedAt: favoriteAddedAt,
       favoriteCatalogTracks: catalogTracks,
     );
     if (favoriteChanged) {

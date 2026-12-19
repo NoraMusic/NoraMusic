@@ -548,6 +548,7 @@ class SyncNotifier extends Notifier<SyncSettings> {
         persistence.read('player-library') ??
         {
           'favorites': player.favorites.toList(),
+          'favoriteAddedAt': player.favoriteAddedAt,
           'tracks': player.favoriteCatalogTracks.values
               .map(storeLibraryTrack)
               .toList(),

@@ -336,10 +336,10 @@ class _OfflinePageState extends ConsumerState<OfflinePage> {
       },
     );
     if (!mounted || target == null) return;
-    var added = 0;
-    for (final entry in chosen) {
-      if (library.addTrack(target.id, entry.track)) added += 1;
-    }
+    final added = library.addTracks(
+      target.id,
+      chosen.map((entry) => entry.track),
+    );
     _cancelSelection();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
